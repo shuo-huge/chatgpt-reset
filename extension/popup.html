@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ChatGPT Reset</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="refresh" viewBox="0 0 24 24">
+      <path d="M21 4v6h-6M3 20v-6h6M20.6 10A9 9 0 0 0 4 7.8M3.4 14A9 9 0 0 0 20 16.2"/>
+    </symbol>
+    <symbol id="gear" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="3.1"/>
+      <path d="m9.6 3.6.7-1.6h3.4l.7 1.6c.4 1 1.6 1.7 2.7 1.5l1.8-.2 1.8 3-1.1 1.4a4.1 4.1 0 0 0 0 5.4l1.1 1.4-1.8 3-1.8-.2c-1.1-.2-2.3.5-2.7 1.5l-.7 1.6h-3.4l-.7-1.6c-.4-1-1.6-1.7-2.7-1.5l-1.8.2-1.8-3 1.1-1.4a4.1 4.1 0 0 0 0-5.4L3.3 8l1.8-3 1.8.2c1.1.2 2.3-.5 2.7-1.6Z"/>
+    </symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M4 12h16M12 4l-8 8 8 8"/></symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="recent" viewBox="0 0 24 24"><path d="M3 4v6h6M3.4 10a9 9 0 1 1 1.1 7M12 7v5l3 2"/></symbol>
+    <symbol id="clipboard" viewBox="0 0 24 24"><path d="M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M8.5 12H15.5M8.5 16H13"/><rect x="8" y="2" width="8" height="5" rx="1.5"/></symbol>
+    <symbol id="chart" viewBox="0 0 24 24"><path d="M4 3v16a1 1 0 0 0 1 1h16M9 15v-5m5 5V5m5 10V8"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+    <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="M4 12.5 9 18 20 6"/></symbol>
+    <symbol id="xlogo" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M1 2h6.9L13.4 9 19.5 2H22l-7.4 8.5L23 22h-6.8l-6-7.8L3.4 22H.9l8.1-9.3ZM4.6 3.8l12.5 16.4h2.4L7 3.8Z"/></symbol>
+  </svg>
+  <main>
+    <section id="home">
+      <header>
+        <img class="logo" width="30" height="30" src="icons/radar.svg" alt="">
+        <h1>ChatGPT Reset</h1>
+        <span id="status">同步中</span>
+        <button class="icon-button" id="reload" title="立即检查" aria-label="立即检查"><svg><use href="#refresh"/></svg></button>
+        <button class="icon-button" data-view="settings" title="监测设置" aria-label="监测设置"><svg><use href="#gear"/></svg></button>
+      </header>
+      <div class="hero">
+        <div class="eyebrow"><svg><use href="#clock"/></svg><span id="topic">ChatGPT 额度 · 下次重置</span></div>
+        <div id="headline">正在同步</div>
+        <div class="detail"><svg><use href="#pulse"/></svg><span id="detail">正在检查 Tibo 的公开推文</span></div>
+      </div>
+      <div id="warning" role="status" hidden></div>
+      <div class="section-title">
+        <h2>推文分析</h2>
+        <button class="link" data-view="history"><svg><use href="#recent"/></svg>历史记录</button>
+      </div>
+      <div id="featured"></div>
+      <div class="actions">
+        <button class="button" data-view="manual"><svg><use href="#clipboard"/></svg>粘贴推文</button>
+        <a class="button primary" href="https://chatgpt.com/codex/settings/usage" target="_blank" rel="noopener noreferrer">
+          <svg><use href="#chart"/></svg>查看我的用量<svg class="small"><use href="#external"/></svg>
+        </a>
+      </div>
+    </section>
+    <section id="history" class="subpage" hidden>
+      <header>
+        <button class="icon-button" data-view="home" aria-label="返回"><svg><use href="#back"/></svg></button>
+        <h1>历史记录</h1>
+        <a class="link" href="https://x.com/thsottiaux" target="_blank" rel="noopener noreferrer">Tibo 的主页<svg><use href="#external"/></svg></a>
+      </header>
+      <div id="log"></div>
+    </section>
+    <section id="manual" class="subpage" hidden>
+      <header>
+        <button class="icon-button" data-view="home" aria-label="返回"><svg><use href="#back"/></svg></button>
+        <h1>粘贴推文</h1>
+      </header>
+      <form id="analyzer" class="panel">
+        <label for="input">推文原文</label>
+        <textarea id="input" rows="4" maxlength="5000" required placeholder="例如 We’ll reset usage limits tomorrow by 4pm PT."></textarea>
+        <label for="posted">发推时间（设备本地时间）</label>
+        <input id="posted" type="datetime-local" required>
+        <p class="hint">请按原帖填写时间，便于换算「明天」等相对日期。</p>
+        <button class="button primary" type="submit">解析重置时间</button>
+      </form>
+      <div id="manual-result" role="status" hidden></div>
+      <p class="note">仅在本机解析英文文本，不保存或触发提醒。结果未经 X 核验。</p>
+    </section>
+    <section id="settings" class="subpage" hidden>
+      <header>
+        <button class="icon-button" data-view="home" aria-label="返回"><svg><use href="#back"/></svg></button>
+        <h1>监测设置</h1>
+        <span id="save-state" role="status">自动保存</span>
+      </header>
+      <div class="panel options">
+        <label>检查频率
+          <select id="interval">
+            <option value="2">每 2 分钟</option>
+            <option value="5">每 5 分钟</option>
+            <option value="15">每 15 分钟</option>
+            <option value="30">每 30 分钟</option>
+            <option value="60">每小时</option>
+            <option value="0">暂停自动检查</option>
+          </select>
+        </label>
+        <label>显示时区
+          <select id="zone">
+            <option value="local">跟随系统</option>
+            <option value="Asia/Shanghai">北京时间</option>
+            <option value="America/Los_Angeles">美国太平洋时间</option>
+            <option value="UTC">UTC</option>
+          </select>
+        </label>
+        <label><span>桌面通知<small>新预告、进度、取消和完成</small></span>
+          <input type="checkbox" role="switch" id="notify">
+        </label>
+        <label><span>提前 10 分钟提醒<small>仅限明确时刻或截止时间</small></span>
+          <input type="checkbox" role="switch" id="remind">
+        </label>
+      </div>
+      <div class="about">
+        <h2>数据与隐私</h2>
+        <p>后台从 <a href="https://codex-reset.com/developers" target="_blank" rel="noopener noreferrer">codex-reset.com</a> 获取公开推文，可能有延迟。在 <a href="https://x.com/thsottiaux" target="_blank" rel="noopener noreferrer">@thsottiaux 主页</a>或推文页点击插件，也会读取页面已加载的本人推文。</p>
+        <p>本地规则按原文换算，缺少时区时采用美国太平洋时间。预告可能更改，实际额度和适用账号以用量页为准。</p>
+        <p>仅在本机保留最近 90 天内最多 60 条相关推文，不读取 ChatGPT 账号。<a href="https://help.openai.com/en/articles/20001498-how-resets-work-in-codex" target="_blank" rel="noopener noreferrer">了解重置规则 ↗</a></p>
+      </div>
+    </section>
+    <footer>
+      <span id="synced">等待同步</span>
+      <a href="https://codex-reset.com/" target="_blank" rel="noopener noreferrer">Data: codex-reset.com</a>
+    </footer>
+  </main>
+  <template id="chart-template">
+    <aside class="panel stats">
+      <div class="post-head"><b>近 30 天重置时段</b><small></small></div>
+      <div class="chart" aria-label="按每三小时统计的重置观测次数"></div>
+      <p>仅统计本地记录中的第三方观测，每列代表 3 小时。</p>
+    </aside>
+  </template>
+  <template id="post">
+    <article class="panel">
+      <div class="post-head">
+        <a class="author" href="https://x.com/thsottiaux" target="_blank" rel="noopener noreferrer">
+          <svg><use href="#xlogo"/></svg><b>Tibo</b><span>@thsottiaux</span>
+        </a>
+        <a class="permalink" target="_blank" rel="noopener noreferrer" title="在 X 查看原文"><time></time><svg><use href="#external"/></svg></a>
+      </div>
+      <div class="quote" lang="en" dir="auto"></div>
+      <button class="expand link" hidden>展开全文</button>
+      <div class="analysis">
+        <span class="tag"></span>
+        <span class="interpretation"></span>
+      </div>
+      <div class="context" hidden></div>
+    </article>
+  </template>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>
