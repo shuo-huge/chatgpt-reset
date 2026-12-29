@@ -1,13 +1,18 @@
 import { MINUTE } from './time.js';
 
-export const defaults = { interval: 5, zone: 'local', notify: true, remind: false };
+export const defaults = { interval: 5, zone: 'local', notify: true, remind: false, webHandle: '' };
+
+export function cleanHandle(value) {
+  const name = typeof value === 'string' ? value.trim().replace(/^@/, '') : '';
+  return /^[a-z0-9_]{1,15}$/i.test(name) ? name : '';
+}
 
 export function validate(settings) {
   const s = { ...defaults, ...settings };
   return {
     interval: [0, 2, 5, 15, 30, 60].includes(s.interval) ? s.interval : defaults.interval,
     zone: ['local', 'Asia/Shanghai', 'America/Los_Angeles', 'UTC'].includes(s.zone) ? s.zone : defaults.zone,
-    notify: s.notify === true, remind: s.remind === true
+    notify: s.notify === true, remind: s.remind === true, webHandle: cleanHandle(s.webHandle)
   };
 }
 

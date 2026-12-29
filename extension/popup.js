@@ -1,12 +1,14 @@
 import { MINUTE, HOUR, countdown, describeWindow, stamp, zoneName } from './time.js';
 import { evaluate, summary, labels, explanation, observedHistory } from './analysis.js';
-import { getState, isStale, nextFetch } from './state.js';
+import { cleanHandle, getState, isStale, nextFetch } from './state.js';
 import { PROFILE, postURL, readVisiblePosts } from './feed.js';
 import { currentDraft } from './share.js';
+import { listenForSnapshot } from './snapshot.js';
 
 const $ = id => document.getElementById(id);
 const send = message => chrome.runtime.sendMessage(message);
 let state, report, view = 'home', loading = false, toastTimer, expires;
+let xTab, webAccount = '', sharing = false;
 const newText = (tag, text) => {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -187,6 +189,51 @@ function drawSettings() {
   $('remind').checked = s.remind;
   $('notify').disabled = !s.interval;
   $('remind').disabled = !s.interval || !s.notify;
+  if (document.activeElement !== $('webHandle')) $('webHandle').value = s.webHandle ? '@' + s.webHandle : '';
+}
+
+function showWebShare() {
+  const allowed = state.settings.webHandle;
+  const mismatch = allowed && webAccount && allowed.toLowerCase() !== webAccount.toLowerCase();
+  $('web-share').hidden = !currentDraft(state);
+  $('attach-label').textContent = sharing ? '正在准备截图…' :
+    mismatch ? '请切换到' : !xTab ? '打开 X 发图 ↗' :
+    webAccount ? '附上重置截图' : '请在 X 登录后重开插件';
+  $('web-account').textContent = mismatch ? '@' + allowed : webAccount ? '@' + webAccount : '';
+  $('attach').disabled = sharing || !!mismatch || (!!xTab && !webAccount);
+  $('save-image').disabled = sharing;
+  $('attach').title = mismatch ? '当前是 @' + webAccount : '仅添加图片，最后在 X 确认发布';
+}
+
+async function shareImage(save) {
+  if (sharing) return;
+  const draft = currentDraft(state);
+  if (!draft) return toast('请先刷新预告');
+  if (!save && !xTab) return chrome.tabs.create({ url: 'https://x.com/compose/post' });
+  sharing = true;
+  showWebShare();
+  try {
+    const { id, end } = draft;
+    if (save) {
+      const image = await send({ type: 'web-image', id, end });
+      if (image?.error) return toast(image.error);
+      const link = document.createElement('a');
+      link.download = 'ChatGPT-Reset-' + id + '.png';
+      link.href = image.png;
+      link.click();
+    } else {
+      const result = await chrome.tabs.sendMessage(xTab, {
+        type: 'web-attach', handle: webAccount, id, end
+      }, { frameId: 0 });
+      if (result?.ready) window.close();
+      else toast(result?.error || '请检查 X 发帖框');
+    }
+  } catch {
+    toast('网页已变更，请刷新 X 并重新打开插件');
+  } finally {
+    sharing = false;
+    showWebShare();
+  }
 }
 
 async function redraw() {
@@ -199,6 +246,7 @@ async function redraw() {
   drawStatus(now);
   drawList();
   drawSettings();
+  showWebShare();
 }
 
 function navigate(target) {
@@ -239,7 +287,21 @@ async function check(manual) {
 async function checkCurrentPage() {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.url || !/^https:\/\/x\.com\/thsottiaux(?:[/?#]|$)/i.test(tab.url)) return;
+    if (!tab?.id || (tab.url && !tab.url.startsWith('https://x.com/'))) return;
+    // Opening the popup as its own page need not grant activeTab. Chrome
+    // can still route a message to our top-level, X-only content script.
+    const status = () => chrome.tabs.sendMessage(tab.id, { type: 'web-status' }, { frameId: 0 });
+    const result = await status().catch(async () => {
+      if (!tab.url) return null;
+      // A tab opened before installation has no content script yet.
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['x-web.js'] });
+      return status();
+    });
+    if (!result) return;
+    xTab = tab.id;
+    webAccount = cleanHandle(result?.handle);
+    showWebShare();
+    if (!tab.url || !/^https:\/\/x\.com\/thsottiaux(?:[/?#]|$)/i.test(tab.url)) return;
     const [scan] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: readVisiblePosts });
     if (!scan?.result?.length) {
       toast('未找到本人推文，请等待 X 页面加载后重试');
@@ -249,67 +311,93 @@ async function checkCurrentPage() {
     toast('已检查当前页的 ' + scan.result.length + ' 条 Tibo 推文');
     await redraw();
   } catch {
-    toast('无法读取当前 X 页面，可粘贴推文解析');
+    showWebShare();
+    toast('无法读取当前 X 页面，请刷新后重试');
   }
 }
 
-for (const button of document.querySelectorAll('[data-view]')) {
-  button.addEventListener('click', () => navigate(button.dataset.view));
-}
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && view !== 'home') {
+function bindControls() {
+  for (const button of document.querySelectorAll('[data-view]')) {
+    button.addEventListener('click', () => navigate(button.dataset.view));
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && view !== 'home') {
+      e.preventDefault();
+      navigate('home');
+    }
+  });
+  $('reload').addEventListener('click', () => check(true));
+  $('attach').addEventListener('click', () => shareImage(false));
+  $('save-image').addEventListener('click', () => shareImage(true));
+  $('settings').addEventListener('change', async e => {
+    const input = e.target;
+    const value = input.type === 'checkbox' ? input.checked : input.id === 'interval' ? Number(input.value) : input.value;
+    if (input.id === 'webHandle' && value.trim() && !cleanHandle(value)) {
+      $('save-state').textContent = '账号格式有误';
+      return;
+    }
+    $('save-state').textContent = '保存中…';
+    try {
+      const result = await send({ type: 'settings', settings: { [input.id]: value } });
+      $('save-state').textContent = result?.error ? '请检查连接' : '已保存';
+    } catch {
+      $('save-state').textContent = '保存失败';
+    }
+    await redraw();
+  });
+
+  $('analyzer').addEventListener('input', () => {
+    $('manual-result').hidden = true;
+    $('posted').max = stamp(Date.now(), 'local', 'input');
+    $('input').setCustomValidity('');
+  });
+  $('analyzer').addEventListener('submit', e => {
     e.preventDefault();
-    navigate('home');
-  }
-});
-$('reload').addEventListener('click', () => check(true));
-$('settings').addEventListener('change', async e => {
-  const input = e.target;
-  const value = input.type === 'checkbox' ? input.checked : input.id === 'interval' ? Number(input.value) : input.value;
-  $('save-state').textContent = '保存中…';
-  try {
-    const result = await send({ type: 'settings', settings: { [input.id]: value } });
-    $('save-state').textContent = result?.error ? '请检查连接' : '已保存';
-  } catch {
-    $('save-state').textContent = '保存失败';
-  }
-  await redraw();
-});
+    const text = $('input').value.trim();
+    if (!text) {
+      $('input').setCustomValidity('请粘贴推文原文');
+      $('input').reportValidity();
+      return;
+    }
+    const at = new Date($('posted').value).getTime();
+    const item = evaluate({ text, at });
+    const card = $('post').content.firstElementChild.cloneNode(true);
+    card.querySelector('.post-head').remove();
+    card.querySelector('.quote').remove();
+    drawAnalysis(card, item);
+    $('manual-result').replaceChildren(card);
+    $('manual-result').hidden = false;
+  });
 
-$('analyzer').addEventListener('input', () => {
-  $('manual-result').hidden = true;
-  $('posted').max = stamp(Date.now(), 'local', 'input');
-  $('input').setCustomValidity('');
-});
-$('analyzer').addEventListener('submit', e => {
-  e.preventDefault();
-  const text = $('input').value.trim();
-  if (!text) {
-    $('input').setCustomValidity('请粘贴推文原文');
-    $('input').reportValidity();
-    return;
-  }
-  const at = new Date($('posted').value).getTime();
-  const item = evaluate({ text, at });
-  const card = $('post').content.firstElementChild.cloneNode(true);
-  card.querySelector('.post-head').remove();
-  card.querySelector('.quote').remove();
-  drawAnalysis(card, item);
-  $('manual-result').replaceChildren(card);
-  $('manual-result').hidden = false;
-});
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && (changes.cache || changes.settings)) redraw();
+  });
+  setInterval(() => {
+    const now = Date.now();
+    if (now >= expires) redraw();
+    else if (view === 'home') {
+      drawHero(now);
+      if (now % MINUTE < 1000) {
+        drawStatus(now);
+        showWebShare();
+      }
+    }
+  }, 1000);
+}
 
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && (changes.cache || changes.settings)) redraw();
-});
-await redraw();
-checkCurrentPage();
-check(false);
-setInterval(() => {
-  const now = Date.now();
-  if (now >= expires) redraw();
-  else if (view === 'home') {
+if (location.search === '?image') {
+  listenForSnapshot(data => {
+    state = data;
+    const now = Date.now();
+    report = { active: data.active, featured: data.active };
+    if (!(report.active?.window?.end > now)) throw new Error('预告已过期');
     drawHero(now);
-    if (now % MINUTE < 1000) drawStatus(now);
-  }
-}, 1000);
+    drawStatus(now);
+    drawList();
+  });
+} else {
+  bindControls();
+  await redraw();
+  checkCurrentPage();
+  check(false);
+}

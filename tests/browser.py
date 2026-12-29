@@ -9,6 +9,7 @@ from pathlib import Path
 from threading import Thread
 
 from playwright.sync_api import sync_playwright, expect
+from web_share import check_web
 
 ROOT = Path(__file__).resolve().parent.parent
 START = datetime.now(timezone.utc).replace(microsecond=0)
@@ -69,7 +70,7 @@ class Feed(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(sample).encode())
 
 
-def setup(directory, endpoint):
+def setup(directory, endpoint, *, grant_active_tab):
     # Redirect the production client to a loopback feed. A synthetic host grant
     # simulates clicking the toolbar on an X page in the headless test browser.
     path = directory / "extension"
@@ -81,7 +82,9 @@ def setup(directory, endpoint):
     api.write_text(code.replace("https://api.x.com/*", "http://127.0.0.1/*"), encoding="utf8")
     manifest = path / "manifest.json"
     config = json.loads(manifest.read_text(encoding="utf8"))
-    config["host_permissions"] = ["http://127.0.0.1/*", "https://x.com/*"]
+    config["host_permissions"] = ["http://127.0.0.1/*"]
+    if grant_active_tab:
+        config["host_permissions"].append("https://x.com/*")
     manifest.write_text(json.dumps(config), encoding="utf8")
     return str(path)
 
@@ -246,20 +249,33 @@ def check(ctx):
     expect(publish.locator('#connect')).to_be_enabled()
     expect(publish.locator('#feedback')).to_contain_text('已解除')
     assert not publish.evaluate("async () => (await chrome.storage.local.get('xAccount')).xAccount")
+    publish.close()
     assert not errors, errors
     print("PASS: MV3, feed, notices, cache, manual analysis, X scan, draft, OAuth fixture, auto-post once, logout")
 
 
+def check_no_extra_permissions(ctx):
+    # The X-only content script must also work without a synthetic host grant.
+    worker = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker")
+    page = ctx.new_page()
+    page.set_default_timeout(6500)
+    page.goto(worker.url.replace("worker.js", "popup.html"))
+    expect(page.locator('#web-share')).to_be_visible()
+    check_web(ctx, page, worker)
+
+
 with ThreadingHTTPServer(("127.0.0.1", 0), Feed) as server:
     Thread(target=server.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, sync_playwright() as pw:
-        ext = setup(Path(tmp), f"http://127.0.0.1:{server.server_port}/api/feed")
-        ctx = pw.chromium.launch_persistent_context(
-            Path(tmp) / "profile", channel="chromium", headless=True,
-            args=[f"--disable-extensions-except={ext}", f"--load-extension={ext}"],
-            viewport={"width": 404, "height": 600})
-        try:
-            check(ctx)
-        finally:
-            ctx.close()
+    for run in (check, check_no_extra_permissions):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, sync_playwright() as pw:
+            ext = setup(Path(tmp), f"http://127.0.0.1:{server.server_port}/api/feed",
+                        grant_active_tab=run is check)
+            ctx = pw.chromium.launch_persistent_context(
+                Path(tmp) / "profile", channel="chromium", headless=True,
+                args=[f"--disable-extensions-except={ext}", f"--load-extension={ext}"],
+                viewport={"width": 404, "height": 600})
+            try:
+                run(ctx)
+            finally:
+                ctx.close()
     server.shutdown()

@@ -1,10 +1,10 @@
 # ChatGPT Reset
 
-ChatGPT Reset 是一款中文 Chrome 扩展，跟踪 [Tibo（@thsottiaux）](https://x.com/thsottiaux) 在 X 上发布的 ChatGPT 和 Codex 额度消息。它会把预告换算为本地时间，发送桌面通知并生成中文分享草稿。监测和手动分享无需 API 密钥或自建服务器。[自动发帖](#分享到-x)需要单独授权，默认关闭。
+ChatGPT Reset 是一款中文 Chrome 扩展，跟踪 [Tibo（@thsottiaux）](https://x.com/thsottiaux) 在 X 上发布的 ChatGPT 和 Codex 额度消息。它会将预告换算为本地时间，发送桌面通知，并在 X 发帖框旁提供「附上重置截图」按钮。监测、网页附图和分享文字草稿无需 API 密钥或自建服务器。自动发布文字推文需要单独授权，默认关闭。
 
 **[下载扩展 ZIP](https://github.com/shuo-huge/chatgpt-reset/releases/latest/download/ChatGPT-Reset.zip)** · [版本记录](https://github.com/shuo-huge/chatgpt-reset/releases) · [反馈问题](https://github.com/shuo-huge/chatgpt-reset/issues)
 
-<img src="docs/preview.png" width="380" alt="ChatGPT Reset 弹窗示例，展示重置预告、原帖和发帖入口">
+<img src="docs/preview.png" width="355" alt="插件弹窗中的发图入口与下载按钮"> <img src="docs/share.png" width="355" alt="自动生成的预告截图，含 Tibo 原文、时区和数据来源">
 
 截图为历史示例。Data: [codex-reset.com](https://codex-reset.com/)
 
@@ -14,7 +14,7 @@ ChatGPT Reset 是一款中文 Chrome 扩展，跟踪 [Tibo（@thsottiaux）](htt
 2. 在 Chrome 地址栏输入 `chrome://extensions/`，打开右上角的「开发者模式」。
 3. 点击「加载已解压的扩展程序」，选择直接含有 `manifest.json` 的文件夹。可在扩展程序菜单中固定「ChatGPT Reset」。
 
-Chrome 会从这个文件夹读取扩展，请保留它。更新文件后，在扩展管理页点击重新加载。可参阅 [Chrome 安装说明](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked)。
+Chrome 会从这个文件夹读取扩展，请保留它。更新时用新文件覆盖原目录，在扩展管理页点击「重新加载」，再刷新已打开的 X 页面。升级到 v1.2 时 Chrome 可能会提示确认对 `x.com` 的访问权。可参阅 [Chrome 安装说明](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked)。
 
 ## 使用
 
@@ -26,11 +26,19 @@ Chrome 会从这个文件夹读取扩展，请保留它。更新文件后，在�
 
 ## 分享到 X
 
-### 手动分享本次预告
+### 在 X 网页直接附图
+
+1. 在桌面版 [X 首页](https://x.com/home) 登录，在首页或[新帖窗口](https://x.com/compose/post)找到「附上重置截图」。宽屏下，部分页面的侧栏发帖按钮旁也会显示这个入口。也可以点 Chrome 工具栏的扩展图标，查看当前账号并附图。
+2. 确认按钮上的用户名。使用多个账号时，可在插件右上角「监测设置」的「网页发图账号」填入 `@用户名`。只有该账号可以通过扩展附图。留空时使用当前登录的账号。
+3. 点击「附上重置截图」。扩展用最新有效预告在本机生成一张 PNG，将它作为附件交给 X。图片保留 Tibo 原文、时间、时区和数据来源。默认只附图，不填写正文。**确认账号和图片预览后，在 X 点击「发布」。** 附图时 X 可能已上传图片，公开发布由你决定。
+
+没有有效预告时不会生成截图。已有草稿、回复、引用、私信、账号不匹配或无法识别的发帖框会被跳过。X 网页结构会变化。如果没有出现图片预览，请检查当前草稿，必要时用插件内发图按钮右边的下载图标保存 PNG，在 X 手动附图。网页功能不自动点击「发布」，不要求提供 Cookie 或开发者密钥。使用前请了解 [X 的自动化规则](https://help.x.com/en/rules-and-policies/x-automation)。
+
+### 分享文字草稿
 
 在插件里点击「X 预览发帖」，检查时间和原帖，再点「在 X 打开草稿」。可以在 X 编辑并确认发送。草稿统一使用北京时间（UTC+8），附上原帖和数据来源。仅公布日期时会标明推算范围，不把开始时间当作重置时刻。若暂无有效预告，入口会显示「X 发帖设置」。
 
-### 自动发布后续预告
+### 通过 X API 自动发布后续文字预告
 
 1. 打开「X 发帖设置」或「X 预览发帖」。在 [X 开发者控制台](https://developer.x.com/) 为自己的账号配置 OAuth 2.0 公开客户端（Native App 或 Single Page App），允许读写推文。连接、核对原帖和发帖都可能消耗开发者额度，请先查看 [X API 计费说明](https://docs.x.com/x-api/getting-started/pricing) 和 [自动化规则](https://help.x.com/en/rules-and-policies/x-automation)。
 2. 复制扩展页面显示的完整回调地址，填入应用的 Callback URL。重新安装或更换扩展目录可能改变回调地址。请以本机当前显示的值为准。
@@ -66,7 +74,9 @@ Data: [codex-reset.com](https://codex-reset.com/) · [公开接口文档](https:
 
 - `alarms` 定时检查和安排提醒。通知需要 `notifications` 权限。
 - `storage` 将设置、同步状态和相关公开推文保存在本机，合并时只保留近 90 天内最多 60 条。
-- `activeTab` 与 `scripting` 用于点击扩展时检查当前页面。仅当网址为 `https://x.com/thsottiaux` 或其子路径时执行页面读取。
+- `https://x.com/*` 的顶层页面脚本用于识别当前登录用户名与发帖框，在用户点击后附图。网页识别和账号比对在本机完成。指定的网页账号与 API 授权账号分开设置，账号限制仅对网页附图生效。
+- `activeTab` 与 `scripting` 用于点击扩展后连接当前 X 页，在安装前已打开的标签页补加载脚本。读取已加载的 Tibo 推文仍只在其主页和相关子页面点击扩展时进行。
+- `offscreen` 用于在独立的扩展文档中将公开预告渲染为 PNG，生成后关闭文档。图片没有浏览器标签、当前 X 账号、设置、个人用量或页面其他内容。不会捕获电脑屏幕。
 - `identity` 用于启动 [X OAuth 2.0 PKCE 授权](https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code)。仅在主动连接时申请 `https://api.x.com/*` 权限。请求的授权范围为 `tweet.read`、`users.read`、`tweet.write` 和 `offline.access`，用于核验账号与原帖、发布推文和刷新授权。
 - 连接后，账号、访问及刷新令牌保存在本机 Chrome 扩展存储中，限制为受信任的扩展页面和后台访问，没有额外加密。断开连接时删除本机令牌并尝试向 X 撤销授权。也可在 [X 已连接应用](https://x.com/settings/connected_apps) 中撤销。为防重复，保留最近 60 条本地发布记录，包括账号编号、原帖编号、状态和回执编号。卸载扩展可移除本地记录。
 
@@ -77,7 +87,7 @@ Data: [codex-reset.com](https://codex-reset.com/) · [公开接口文档](https:
 扩展使用 Manifest V3、原生 JavaScript 和本地图形资源，不需要打包工具或运行时依赖。
 
 - 在项目根目录执行 `npm test`，使用 Node.js 22 或更高版本检查时间、分类、去重、数据源和提醒逻辑。
-- 可选的离线浏览器测试依赖 Python、Playwright 和 Chromium。安装后执行 `python tests/browser.py`。测试使用临时浏览器配置、本机模拟数据源和模拟 X 页面，不向真实账号发送请求或通知。
+- 可选的离线浏览器测试依赖 Python、Playwright 和 Chromium。安装后执行 `python tests/browser.py`。测试使用临时浏览器配置、本机模拟数据源和模拟 X 页面，覆盖 PNG 导出、账号切换、草稿保护、重复点击和 OAuth 流程，不向真实账号发送请求或通知。
 - 运行 `python scripts/package.py` 生成可解压加载的 `ChatGPT-Reset.zip`。打包使用 Python 标准库，包含扩展文件及许可证。
 
 ## 开源许可

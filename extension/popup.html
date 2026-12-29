@@ -24,6 +24,7 @@
     <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
     <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
     <symbol id="check" viewBox="0 0 24 24"><path d="M4 12.5 9 18 20 6"/></symbol>
+    <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 15v5h16v-5"/></symbol>
     <symbol id="xlogo" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M1 2h6.9L13.4 9 19.5 2H22l-7.4 8.5L23 22h-6.8l-6-7.8L3.4 22H.9l8.1-9.3ZM4.6 3.8l12.5 16.4h2.4L7 3.8Z"/></symbol>
   </svg>
   <main>
@@ -49,6 +50,13 @@
         <button class="link" data-view="history"><svg><use href="#recent"/></svg>历史记录</button>
       </div>
       <div id="featured"></div>
+      <div id="web-share" hidden>
+        <button id="attach" class="button">
+          <svg><use href="#xlogo"/></svg><span id="attach-label">打开 X 发图</span>
+          <span id="web-account"></span>
+        </button>
+        <button id="save-image" class="button" title="保存预告截图" aria-label="保存预告截图"><svg><use href="#save"/></svg></button>
+      </div>
       <div class="actions">
         <button class="button" data-view="manual"><svg><use href="#clipboard"/></svg>粘贴推文</button>
         <a class="button primary" href="https://chatgpt.com/codex/settings/usage" target="_blank" rel="noopener noreferrer">
@@ -110,6 +118,9 @@
         </label>
         <label><span>提前 10 分钟提醒<small>仅限明确时刻或截止时间</small></span>
           <input type="checkbox" role="switch" id="remind">
+        </label>
+        <label><span>网页发图账号<small>留空可用当前 X 账号</small></span>
+          <input id="webHandle" type="text" maxlength="16" autocomplete="off" spellcheck="false" placeholder="@用户名（可选）">
         </label>
       </div>
       <div class="about">

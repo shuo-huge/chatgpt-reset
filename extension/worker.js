@@ -3,6 +3,7 @@ import { ENDPOINT, mergePosts, normalizePost, postURL, readFeed, retryAfter } fr
 import { explanation, labels, summary, updateNotice } from './analysis.js';
 import { getState, isStale, nextFetch, reminderFor, validate } from './state.js';
 import { publishNew } from './autopost.js';
+import { isXPage, makeImage } from './web-share.js';
 
 chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 
@@ -193,7 +194,11 @@ chrome.alarms.onAlarm.addListener(({ name }) => {
 });
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id) return;
-  enqueue(() => handle(message)).then(respond, () => respond({ error: '操作失败，请重试' }));
+  const popup = sender.url === chrome.runtime.getURL('popup.html');
+  const website = isXPage(sender);
+  if (!popup && !(website && message.type === 'web-image')) return;
+  enqueue(() => message.type === 'web-image' ? makeImage(message, website) : handle(message))
+    .then(respond, () => respond({ error: '操作失败，请重新打开插件或刷新 X 页面' }));
   return true;
 });
 

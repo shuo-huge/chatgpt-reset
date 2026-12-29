@@ -95,6 +95,16 @@ mark { background: #e6f0ff; color: #154ec7; font-weight: 600; border-radius: 4px
 .tag[data-kind="cancelled"] { background: #ffe9e4; color: #aa3320; }
 .context { margin-top: 8px; font-size: 12px; color: var(--muted); }
 .actions { margin-top: 14px; gap: 11px; display: grid; grid-template-columns: 1fr 1.32fr; }
+#web-share { display: flex; gap: 10px; margin-top: 13px; }
+#web-share:not([hidden]) + .actions { margin-top: 10px; }
+#web-share #attach { flex: 1; background: #121d35; color: white; border-color: transparent; }
+#web-share #attach:hover { background: #213860; }
+#web-share button:disabled { opacity: .6; cursor: default; }
+#web-share svg { width: 16px; height: 16px; }
+#web-account { font-size: 12px; color: #b9d1ff; font-weight: 500; }
+#web-account:empty { display: none; }
+#save-image { width: 41px; }
+#webHandle { width: 155px; }
 .button { justify-content: center; gap: 7px; font-weight: 600; font-size: 13px; background: white; height: 41px; border: 1px solid #d8e0ed; border-radius: 11px; color: #344360; }
 .button:hover { background: #edf3ff; color: var(--accent); }
 .primary { color: white; background: var(--accent); border-color: transparent; box-shadow: 0 3px 6px #2257e213; }
