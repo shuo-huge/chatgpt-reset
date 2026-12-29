@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>X 发帖 · ChatGPT Reset</title>
+  <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="publish.css">
+  <link rel="icon" href="icons/32.png">
+  <script type="module" src="publish.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="icons/radar.svg" width="32" height="32" class="logo" alt="">
+      <h1>ChatGPT Reset</h1>
+      <span id="status">自动发布已关闭</span>
+    </header>
+    <div class="heading">
+      <h2>将重置预告发到 X</h2>
+      <p>预告时间统一换算为北京时间（UTC+8），保留 Tibo 原帖链接。</p>
+    </div>
+    <div class="columns">
+      <div>
+        <section class="panel">
+          <div class="row">
+            <h3>本次发帖预览</h3>
+            <a id="source" target="_blank" rel="noopener noreferrer" hidden>查看原帖 ↗</a>
+          </div>
+          <div class="preview">
+            <p id="draft" dir="auto"></p>
+            <p id="empty" hidden>暂无可以分享的新预告。同步到有效预告后，这里会显示中文草稿。</p>
+          </div>
+          <div id="draft-actions" class="row" hidden>
+            <a class="button send" id="intent" target="_blank" rel="noopener noreferrer">在 X 打开草稿 ↗</a>
+            <button class="button" id="copy-text">复制文案</button>
+          </div>
+          <p class="hint" id="manual-note">打开草稿后，可在 X 修改文案并确认发布。无需连接开发者应用。</p>
+          <p id="draft-feedback" role="status"></p>
+        </section>
+        <section class="panel" id="activity" hidden>
+          <div class="row"><h3>最近一次自动发布</h3><a id="receipt" target="_blank" rel="noopener noreferrer" hidden>查看推文 ↗</a></div>
+          <p id="outcome"></p>
+        </section>
+      </div>
+      <section class="panel" id="automation">
+        <h3>自动发布</h3>
+        <p>只处理开启后新发的明确重置预告。发帖前会向 X 核对原文，跳过历史记录、手动输入及已过期的消息。</p>
+        <p class="cost">连接账号、核对原帖及发布含链接的推文可能产生费用。<a href="https://docs.x.com/x-api/getting-started/pricing" target="_blank" rel="noopener noreferrer">查看 X API 价格 ↗</a></p>
+        <form id="connect-form" hidden>
+          <ol>
+            <li>在 <a href="https://developer.x.com/" target="_blank" rel="noopener noreferrer">X 开发者控制台 ↗</a> 创建 OAuth 2.0 公开客户端，选择 Native App 或 Single Page App，允许读写推文。</li>
+            <li>将下面的地址填入应用的 Callback URL。</li>
+          </ol>
+          <div class="row callback">
+            <input id="redirect" readonly aria-label="回调地址">
+            <button type="button" class="button" id="copy-redirect">复制</button>
+          </div>
+          <label for="client-id">应用的 Client ID</label>
+          <input type="text" id="client-id" required autocomplete="off" minlength="8" maxlength="200" placeholder="只填 Client ID，勿填密钥">
+          <button class="button primary" id="connect" type="submit">连接 X 账号</button>
+          <p class="hint">连接后需另行开启自动发布。访问和刷新令牌仅保存在本机 Chrome 扩展存储中，未额外加密。</p>
+        </form>
+        <div id="connected" hidden>
+          <div class="row account">
+            <strong id="account"></strong>
+            <button class="link" id="disconnect">断开连接</button>
+          </div>
+          <p id="policy">开启后，插件将以此账号发出上方格式的中文预告，无需逐条确认。随时可以关闭。</p>
+          <label for="mode">发布频率</label>
+          <select id="mode">
+            <option value="once">只发下一条，随后关闭</option>
+            <option value="always">每个新预告发一次</option>
+          </select>
+          <button id="toggle" class="button primary">开启自动发布</button>
+          <p id="paused" class="hint" hidden>自动检查已暂停，请先在插件设置中恢复。</p>
+          <p class="hint">断开连接会清除本机令牌。也可在 <a href="https://x.com/settings/connected_apps" target="_blank" rel="noopener noreferrer">X 账号设置 ↗</a> 撤销授权。</p>
+        </div>
+        <p id="feedback" role="status"></p>
+      </section>
+    </div>
+    <footer>
+      <a href="https://help.x.com/en/rules-and-policies/x-automation" target="_blank" rel="noopener noreferrer">X 自动化规则 ↗</a>
+      <a href="https://codex-reset.com/" target="_blank" rel="noopener noreferrer">Data: codex-reset.com</a>
+    </footer>
+  </main>
+</body>
+</html>

@@ -2,6 +2,9 @@ import { HOUR, MINUTE, stamp, zoneName } from './time.js';
 import { ENDPOINT, mergePosts, normalizePost, postURL, readFeed, retryAfter } from './feed.js';
 import { explanation, labels, summary, updateNotice } from './analysis.js';
 import { getState, isStale, nextFetch, reminderFor, validate } from './state.js';
+import { publishNew } from './autopost.js';
+
+chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 
 const POLL = 'poll';
 const EDGE = 'update-badge';
@@ -134,6 +137,7 @@ async function refresh(manual = false, alarmTick = false) {
 
   const received = Date.now();
   const previous = cache.posts;
+  const hasBaseline = !!cache.okAt;
   const stale = feed.stale || feed.fetchedAt < (cache.fetchedAt || 0);
   const posts = mergePosts(previous, stale && cache.okAt ? [] : feed.posts, received);
   const notice = cache.okAt && !stale && settings.interval && settings.notify &&
@@ -145,6 +149,17 @@ async function refresh(manual = false, alarmTick = false) {
   await chrome.storage.local.set({ cache });
   await syncDisplay(state, received);
   if (notice) await notify(notice, settings);
+  if (hasBaseline && settings.interval && !stale) {
+    const result = await publishNew(state, previous, feed.posts);
+    if (result && settings.notify) {
+      const sent = result.status === 'sent';
+      await chrome.notifications.create('publish-' + result.id, {
+        type: 'basic', iconUrl: chrome.runtime.getURL('icons/128.png'),
+        title: sent ? 'ChatGPT Reset · 已发到 X' : 'ChatGPT Reset · 自动发帖已暂停',
+        message: sent ? '点击查看发布记录和推文链接。' : result.reason
+      }).catch(() => console.warn('无法显示发帖结果通知'));
+    }
+  }
   return { ok: true };
 }
 
@@ -183,6 +198,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
 });
 
 function openSource(id, index) {
+  if (id.startsWith('publish-')) {
+    chrome.runtime.openOptionsPage();
+    chrome.notifications.clear(id);
+    return;
+  }
   const status = id.match(/^[a-z]+-(\d{15,20})$/)?.[1];
   if (!status) return;
   chrome.tabs.create({ url: index === 1 ? SOURCE : postURL(status) });

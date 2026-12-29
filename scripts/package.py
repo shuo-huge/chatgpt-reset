@@ -15,6 +15,7 @@ files = [
     "manifest.json", "analysis.js", "feed.js", "state.js", "time.js",
     manifest["background"]["service_worker"], manifest["action"]["default_popup"],
     "popup.css", "popup.js", "scope.svg", "icons/radar.svg",
+    "share.js", "x-api.js", "autopost.js", "publish.html", "publish.css", "publish.js",
     *manifest["icons"].values(),
 ]
 with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=9) as bundle:

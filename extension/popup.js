@@ -2,6 +2,7 @@ import { MINUTE, HOUR, countdown, describeWindow, stamp, zoneName } from './time
 import { evaluate, summary, labels, explanation, observedHistory } from './analysis.js';
 import { getState, isStale, nextFetch } from './state.js';
 import { PROFILE, postURL, readVisiblePosts } from './feed.js';
+import { currentDraft } from './share.js';
 
 const $ = id => document.getElementById(id);
 const send = message => chrome.runtime.sendMessage(message);
@@ -192,6 +193,7 @@ async function redraw() {
   state = await getState();
   const now = Date.now();
   report = summary(state.cache.posts, now);
+  $('x-label').textContent = currentDraft(state, now) ? '预览发帖' : '发帖设置';
   expires = report.active?.window?.end ?? (report.active ? report.active.post.at + 24 * HOUR : Infinity);
   drawHero(now);
   drawStatus(now);

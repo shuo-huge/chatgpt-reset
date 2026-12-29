@@ -126,7 +126,7 @@ export function explanation(item, zone) {
   const zoneHint = zoneName(window.end, zone);
   if (kind === 'observed') return time + '，' + stamp(post.observedAt, zone) + ' 已观测到重置。';
   if (kind === 'expired') return time + '（' + zoneHint + '），暂无完成确认。';
-  const extra = { day: '仅给出日期', eod: '按当天结束估算', around: '时间为估计值', by: '可能提前' }[window.mode];
+  const extra = { day: '仅日期', eod: '按当天结束估算', around: '时间为估计值', by: '可能提前' }[window.mode];
   return time + '（' + zoneHint + '）' + (extra ? '，' + extra : '') + '。';
 }
 

@@ -69,6 +69,9 @@ header .icon-button:last-child { margin-right: -5px; }
 #detail { white-space: pre-wrap; }
 #warning { border-radius: 9px; margin: 10px 0 0; padding: 8px 11px; font-size: 12px; color: #855310; background: #fff1d9; }
 .section-title { margin: 19px 1px 10px; justify-content: space-between; }
+.section-title h2 { margin-right: auto; }
+.section-title .x-link { margin-right: 14px; color: var(--accent); font-weight: 600; }
+.about .link { margin-bottom: 10px; }
 .link { gap: 5px; color: var(--muted); font-size: 12px; font-weight: 500; }
 .link:hover, .author:hover, .permalink:hover, footer a:hover { color: var(--accent); }
 .link svg { width: 15px; height: 15px; }

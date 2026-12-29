@@ -2,6 +2,7 @@
 import json
 import shutil
 import tempfile
+from urllib.parse import parse_qs, urlsplit
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -20,11 +21,42 @@ sample = {"fetched_at": START.isoformat(), "tweets": [], "events": []}
 class Feed(BaseHTTPRequestHandler):
     status = 200
     count = 0
+    published = []
 
     def log_message(self, *args):
         pass
 
+    def respond(self, data, code=200):
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(json.dumps(data).encode())
+
+    def do_POST(self):
+        data = self.rfile.read(int(self.headers["Content-Length"]))
+        if self.path == "/2/oauth2/token":
+            assert parse_qs(data.decode())["code"] == ["browser-fixture"]
+            self.respond({"access_token": "fixture", "refresh_token": "fixture-rt", "expires_in": 7200})
+        elif self.path == "/2/oauth2/revoke":
+            self.respond({"revoked": True})
+        else:
+            assert self.path == "/2/tweets"
+            assert self.headers.get("Authorization") == "Bearer fixture"
+            assert self.headers.get("Idempotency-Key")
+            Feed.published.append(json.loads(data))
+            self.respond({"data": {"id": "2130000000000000090"}}, 201)
+
     def do_GET(self):
+        if self.path == "/2/users/me":
+            return self.respond({"data": {"id": "42", "username": "test_writer"}})
+        if self.path.startswith("/2/tweets/"):
+            post = sample["tweets"][0]
+            assert urlsplit(self.path).path.endswith(post["id"])
+            return self.respond({
+                "data": {"id": post["id"], "text": post["text"], "created_at": post["at"], "author_id": "7"},
+                "includes": {"users": [{"username": "thsottiaux", "id": "7"}]}
+            })
         assert self.path == "/api/feed"
         assert not self.headers.get("Cookie")
         Feed.count += 1
@@ -44,6 +76,9 @@ def setup(directory, endpoint):
     shutil.copytree(ROOT / "extension", path)
     js = path / "feed.js"
     js.write_text(js.read_text(encoding="utf8").replace("https://codex-reset.com/api/feed", endpoint), encoding="utf8")
+    api = path / "x-api.js"
+    code = api.read_text(encoding="utf8").replace("https://api.x.com/2", endpoint.replace("/api/feed", "/2"))
+    api.write_text(code.replace("https://api.x.com/*", "http://127.0.0.1/*"), encoding="utf8")
     manifest = path / "manifest.json"
     config = json.loads(manifest.read_text(encoding="utf8"))
     config["host_permissions"] = ["http://127.0.0.1/*", "https://x.com/*"]
@@ -169,8 +204,50 @@ def check(ctx):
     expect(page.locator("#featured mark")).to_have_text("4pm PT")
     page.click('[data-view="history"]')
     expect(page.locator("#log .quote")).to_have_count(2)
+    fake.close()
+    page.click('#history [data-view="home"]')
+    with ctx.expect_page() as opened:
+        page.click('#open-x')
+    publish = opened.value
+    publish.on("pageerror", lambda err: errors.append(err))
+    expect(publish.locator('#draft')).to_contain_text("Tibo")
+    intent = urlsplit(publish.locator('#intent').get_attribute("href"))
+    assert intent.hostname == "x.com" and intent.path == "/intent/tweet"
+    assert parse_qs(intent.query)["text"][0] == publish.locator('#draft').text_content()
+    assert not Feed.published
+    publish.evaluate("""() => {
+        chrome.identity.launchWebAuthFlow = async ({url}) => {
+          const params = new URL(url).searchParams;
+          return params.get('redirect_uri') + '?code=browser-fixture&state=' + params.get('state');
+        };
+    }""")
+    publish.fill('#client-id', 'test-public-client')
+    publish.click('#connect')
+    expect(publish.locator('#account')).to_have_text('@test_writer')
+    expect(publish.locator('#toggle')).to_be_enabled()
+    assert not Feed.published
+    publish.click('#toggle')
+    expect(publish.locator('#status')).to_have_text('将发布下一条')
+    refresh()
+    assert not Feed.published
+    next_id = '2130000000000000006'
+    sample["fetched_at"] = datetime.now(timezone.utc).isoformat()
+    sample["tweets"].insert(0, {
+        "id": next_id, "url": f"{SOURCE}/status/{next_id}", "at": sample["fetched_at"],
+        "kind": "signal", "text": "We will reset ChatGPT usage within the next hour."
+    })
+    refresh()
+    expect(publish.locator('#outcome')).to_contain_text('发布成功')
+    expect(publish.locator('#status')).to_have_text('自动发布已关闭')
+    assert len(Feed.published) == 1 and next_id in Feed.published[0]['text']
+    refresh()
+    assert len(Feed.published) == 1
+    publish.click('#disconnect')
+    expect(publish.locator('#connect')).to_be_enabled()
+    expect(publish.locator('#feedback')).to_contain_text('已解除')
+    assert not publish.evaluate("async () => (await chrome.storage.local.get('xAccount')).xAccount")
     assert not errors, errors
-    print("PASS: MV3 install, sync, throttle, notices, alarms, settings, cache, manual analysis, X fixture")
+    print("PASS: MV3, feed, notices, cache, manual analysis, X scan, draft, OAuth fixture, auto-post once, logout")
 
 
 with ThreadingHTTPServer(("127.0.0.1", 0), Feed) as server:
