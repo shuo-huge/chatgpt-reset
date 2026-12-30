@@ -1,5 +1,5 @@
 import { HOUR, MINUTE, stamp, zoneName } from './time.js';
-import { ENDPOINT, mergePosts, normalizePost, postURL, readFeed, retryAfter } from './feed.js';
+import { ENDPOINT, mergePosts, mergeRecent, normalizePost, postURL, readFeed, retryAfter } from './feed.js';
 import { explanation, labels, summary, updateNotice } from './analysis.js';
 import { getState, isStale, nextFetch, reminderFor, validate } from './state.js';
 import { publishNew } from './autopost.js';
@@ -62,7 +62,7 @@ async function notify(item, settings, reminder = false) {
 
 async function syncDisplay(state, now, isReminder = false) {
   const { settings, cache } = state;
-  const { active, main } = summary(cache.posts, now);
+  const { active, main, observation } = summary(cache.posts, now);
   const stale = isStale(state, now);
   const reminder = reminderFor(state, active, now);
   if (reminder && reminder <= now && isReminder) {
@@ -77,6 +77,9 @@ async function syncDisplay(state, now, isReminder = false) {
     headline = '自动监测已暂停';
   } else if (stale) {
     badge = '!'; color = '#b35a11'; headline = '数据待更新';
+  } else if (observation && now - observation.post.observedAt < 6 * HOUR) {
+    edge = observation.post.observedAt + 6 * HOUR;
+    badge = '✓'; color = '#087865'; headline = '第三方已观测到重置，请核对个人用量';
   } else if (active) {
     badge = active.kind === 'rolling' ? '…' : '预';
     headline = explanation(active, settings.zone);
@@ -144,7 +147,8 @@ async function refresh(manual = false, alarmTick = false) {
   const notice = cache.okAt && !stale && settings.interval && settings.notify &&
     updateNotice(previous, posts, received);
   Object.assign(cache, {
-    posts, okAt: received, fetchedAt: Math.max(cache.fetchedAt || 0, feed.fetchedAt), stale,
+    posts, recent: mergeRecent(cache.recent || previous, stale && cache.okAt ? [] : feed.recent, received),
+    okAt: received, fetchedAt: Math.max(cache.fetchedAt || 0, feed.fetchedAt), stale,
     error: '', retryAt: 0, failures: 0
   });
   await chrome.storage.local.set({ cache });
@@ -176,6 +180,7 @@ async function handle(message) {
     const now = Date.now();
     const posts = message.posts.slice(0, 40).map(row => normalizePost(row, now, true)).filter(Boolean);
     if (!posts.length) return { count: 0 };
+    state.cache.recent = mergeRecent(state.cache.recent || state.cache.posts, posts, now);
     state.cache.posts = mergePosts(state.cache.posts, posts, now);
     state.cache.pageAt = now;
     await chrome.storage.local.set({ cache: state.cache });
@@ -184,7 +189,10 @@ async function handle(message) {
   return { ok: true };
 }
 
-chrome.runtime.onInstalled.addListener(() => enqueue(() => refresh()));
+chrome.runtime.onInstalled.addListener(({ reason }) => enqueue(async () => {
+  const update = reason === 'update' && (await getState()).settings.interval > 0;
+  return refresh(update);
+}));
 chrome.runtime.onStartup.addListener(() => enqueue(() => refresh()));
 chrome.alarms.onAlarm.addListener(({ name }) => {
   if (name === POLL) enqueue(() => refresh(false, true));

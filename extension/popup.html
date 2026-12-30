@@ -18,7 +18,7 @@
     </symbol>
     <symbol id="back" viewBox="0 0 24 24"><path d="M4 12h16M12 4l-8 8 8 8"/></symbol>
     <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
-    <symbol id="recent" viewBox="0 0 24 24"><path d="M3 4v6h6M3.4 10a9 9 0 1 1 1.1 7M12 7v5l3 2"/></symbol>
+    <symbol id="recent-icon" viewBox="0 0 24 24"><path d="M3 4v6h6M3.4 10a9 9 0 1 1 1.1 7M12 7v5l3 2"/></symbol>
     <symbol id="clipboard" viewBox="0 0 24 24"><path d="M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M8.5 12H15.5M8.5 16H13"/><rect x="8" y="2" width="8" height="5" rx="1.5"/></symbol>
     <symbol id="chart" viewBox="0 0 24 24"><path d="M4 3v16a1 1 0 0 0 1 1h16M9 15v-5m5 5V5m5 10V8"/></symbol>
     <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
@@ -43,11 +43,12 @@
       </div>
       <div id="warning" role="status" hidden></div>
       <div class="section-title">
-        <h2>推文分析</h2>
+        <h2>重置动态</h2>
+        <button class="link recent-link" data-view="recent">最近推文</button>
         <a href="publish.html" target="_blank" rel="noopener" class="link x-link" id="open-x">
           <svg><use href="#xlogo"/></svg><span id="x-label">发帖设置</span>
         </a>
-        <button class="link" data-view="history"><svg><use href="#recent"/></svg>历史记录</button>
+        <button class="link" data-view="history"><svg><use href="#recent-icon"/></svg>历史记录</button>
       </div>
       <div id="featured"></div>
       <div id="web-share" hidden>
@@ -63,6 +64,15 @@
           <svg><use href="#chart"/></svg>查看我的用量<svg class="small"><use href="#external"/></svg>
         </a>
       </div>
+    </section>
+    <section id="recent" class="subpage" hidden>
+      <header>
+        <button class="icon-button" data-view="home" aria-label="返回"><svg><use href="#back"/></svg></button>
+        <h1>最近推文</h1>
+        <a class="link" href="https://x.com/thsottiaux" target="_blank" rel="noopener noreferrer">Tibo 的主页<svg><use href="#external"/></svg></a>
+      </header>
+      <p class="recent-note">按发帖时间排列，包含非重置消息。仅展示已获取的推文。</p>
+      <div id="timeline"></div>
     </section>
     <section id="history" class="subpage" hidden>
       <header>
@@ -128,7 +138,7 @@
         <h2>数据与隐私</h2>
         <p>后台从 <a href="https://codex-reset.com/developers" target="_blank" rel="noopener noreferrer">codex-reset.com</a> 获取公开推文，可能有延迟。在 <a href="https://x.com/thsottiaux" target="_blank" rel="noopener noreferrer">@thsottiaux 主页</a>或推文页点击插件，也会读取页面已加载的本人推文。</p>
         <p>本地规则按原文换算，缺少时区时采用美国太平洋时间。预告可能更改，实际额度和适用账号以用量页为准。</p>
-        <p>仅在本机保留最近 90 天内最多 60 条相关推文，不读取 ChatGPT 账号。<a href="https://help.openai.com/en/articles/20001498-how-resets-work-in-codex" target="_blank" rel="noopener noreferrer">了解重置规则 ↗</a></p>
+        <p>本机保留 90 天内最多 60 条相关记录和 7 天内最多 20 条最近推文，不读取 ChatGPT 账号。<a href="https://help.openai.com/en/articles/20001498-how-resets-work-in-codex" target="_blank" rel="noopener noreferrer">了解重置规则 ↗</a></p>
       </div>
     </section>
     <footer>

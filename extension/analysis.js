@@ -27,7 +27,17 @@ export function classify(post, inThread = false) {
   const banked = /\bbanked (?:usage )?resets?\b|\breset (?:cards?|tokens?)\b|\b(?:redeem|save|use) (?:your |a |the )?resets?\b/i;
   const back = /\bback to 100\s*%/i.test(text);
   const implied = (inThread || post.related) && /\b(?:lands?|landing|done|propagated|going out|by midnight)\b/i.test(text);
-  if (!reset.test(text) && !implied && !back && !post.observedAt) return unrelated();
+  // A follow-up can describe propagation without repeating the word "reset".
+  // Feed metadata supplies context, never a deadline or evidence of completion.
+  const context = inThread || post.related || post.candidate || post.announced;
+  const progress = /\b(?:will|should|expected to) (?:all |fully )?(?:be )?(?:fully )?propagat(?:e|ed) (?:by|before|within|in)\b/i.test(text);
+  const rollout = progress && (context || reset.test(text) || limits.test(text) ||
+    /\b(?:we(?:'re| are) going|here we go|last one for a (?:bit|while))\b/i.test(text)) &&
+    !/\b(?:dns|domains?|servers?|software|cache|config(?:uration)?|deployment|records?|pricing|model updates?|features?)\b/i.test(text);
+  if (!reset.test(text) && !implied && !back && !post.observedAt && !rollout) {
+    if (post.announced || post.candidate) return result('hint', '可能与重置相关，原文缺少明确的重置安排。');
+    return unrelated();
+  }
   if (/\b(password|passcode|two.factor|factory|router|context window|computer|counter|api key|api (?:usage|rate) limits?|reset button|reset your (?:phone|device))\b/i.test(text)
       && !/\b(?:reset(?:ting)? (?:the )?(?:codex|chatgpt|usage limits)|global reset)\b/i.test(text)) return unrelated();
   if (/\b(?:servers?|databases?|caches?|leaderboards?|connections?|settings|contexts?|sessions?|timers?|streaks?)\b/i.test(text)
@@ -57,6 +67,14 @@ export function classify(post, inThread = false) {
     /\b(?:if\b[^.!?]*\breset|reset(?:ting)?\b[^.!?]*\bif)\b/i.test(focus) ||
     /\breset\b[^.!?]{0,40}\?/i.test(focus);
   if (question) return result('hint', '这是提议、提问或有条件的表述，尚无明确承诺。');
+  if (rollout && !split) {
+    if (/\?|\b(?:if|not|never|unless)\b/i.test(focus)) return result('hint', '生效时间尚未确认。');
+    const deadline = parseWindow(focus, post.at);
+    if (deadline && deadline.end > post.at) {
+      return { ...result('rolling', '本轮重置正在陆续生效。', deadline), rollout: true };
+    }
+    return result('hint', '提到了生效进度，未识别出明确的截止时间。');
+  }
 
   const done = [
     /\b(?:we|i|they)(?:'ve| have| just| have just| already) reset\b/i,
@@ -114,9 +132,14 @@ export function summary(posts, now = Date.now()) {
   }).filter(item => item.kind !== 'other').sort((a, b) => b.post.at - a.post.at);
   const main = items.find(item => !['hint', 'banked'].includes(item.kind));
   const last = items.find(item => ['observed', 'done'].includes(item.kind));
+  // A tracker may attach a later observation to the original announcement.
+  // Show it separately; never copy its timestamp onto the new X post.
+  const observation = main?.rollout && items.filter(item => item.kind === 'observed' &&
+    item.post.observedAt >= main.post.at && item.post.observedAt <= now &&
+    item.post.observedAt <= main.window.end).sort((a, b) => b.post.observedAt - a.post.observedAt)[0];
   const active = main && ['scheduled', 'rolling'].includes(main.kind) ? main : null;
-  const featured = active || items[0];
-  return { items, main, active, featured, last };
+  const featured = active || (main?.rollout && now - main.post.at < DAY ? main : items[0]);
+  return { items, main, active, featured, last, observation };
 }
 
 export function explanation(item, zone) {
@@ -125,6 +148,11 @@ export function explanation(item, zone) {
   const time = describeWindow(window, zone);
   const zoneHint = zoneName(window.end, zone);
   if (kind === 'observed') return time + '，' + stamp(post.observedAt, zone) + ' 已观测到重置。';
+  if (item.rollout) {
+    const prefix = kind === 'expired' ? '原预计' : '预计';
+    return prefix + (window.mode === 'by' ? '在 ' + stamp(window.end, zone) + ' 前' : time) +
+      '生效（' + zoneHint + '）。';
+  }
   if (kind === 'expired') return time + '（' + zoneHint + '），暂无完成确认。';
   const extra = { day: '仅日期', eod: '按当天结束估算', around: '时间为估计值', by: '可能提前' }[window.mode];
   return time + '（' + zoneHint + '）' + (extra ? '，' + extra : '') + '。';
@@ -142,7 +170,9 @@ export function observedHistory(items, zone, now) {
 }
 
 export function updateNotice(before, after, now) {
-  const main = summary(after, now).main;
+  const { main, observation } = summary(after, now);
+  if (observation && now - observation.post.observedAt < DAY &&
+      !before.some(p => p.observedAt === observation.post.observedAt)) return observation;
   if (!main || main.kind === 'expired') return null;
   const eventTime = main.post.observedAt || main.post.at;
   if (now - eventTime > 24 * HOUR) return null;

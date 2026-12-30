@@ -20,7 +20,8 @@ export function normalizePost(row, now, fromPage = false) {
   return {
     id: row.id, at, text: row.text.trim().slice(0, 5000),
     parent: validId(parent) ? parent : null, fromPage,
-    related: !fromPage && row.kind === 'signal', observedAt: null
+    related: !fromPage && row.kind === 'signal',
+    candidate: !fromPage && row.kind === 'candidate', observedAt: null
   };
 }
 
@@ -31,25 +32,47 @@ export function readFeed(data, now) {
     throw new Error('数据源格式异常');
   }
   const observed = new Map();
+  const announced = new Set();
   for (const e of Array.isArray(data.events) ? data.events : []) {
     // Only count a matching, dated third-party observation. A scheduled
     // announcement alone is not proof that anyone has received a reset.
-    if (authored(e) && e.group === 'reset' && e.announcement_state === 'announced' &&
-        e.observation_result === 'reset_observed') {
+    if (!authored(e) || e.group !== 'reset' || e.announcement_state !== 'announced') continue;
+    announced.add(e.id);
+    if (e.observation_result === 'reset_observed') {
       const time = Date.parse(e.observed_at);
       if (Number.isFinite(time) && time <= now + MINUTE) observed.set(e.id, time);
     }
   }
-  const posts = [];
+  const posts = [], recent = [];
   for (const row of data.tweets.slice(0, 200)) {
     const post = normalizePost(row, now);
     if (!post) continue;
+    recent.push(post);
+    if (row.visibility_only) continue;
+    if (announced.has(post.id)) post.announced = true;
     const time = observed.get(post.id);
     if (time >= post.at) post.observedAt = time;
     posts.push(post);
   }
-  if (data.tweets.length && !posts.length) throw new Error('未能验证推文来源或日期');
-  return { posts, fetchedAt, stale: !!data.stale || now - fetchedAt > 20 * MINUTE };
+  if (data.tweets.length && !recent.length) throw new Error('未能验证推文来源或日期');
+  // Context entries are display-only. They must not enter the analysis,
+  // notification, screenshot or auto-publishing pipeline.
+  if (Array.isArray(data.radar_context)) {
+    for (const row of data.radar_context.slice(0, 50)) {
+      const post = normalizePost(row, now);
+      if (post) recent.push(post);
+    }
+  }
+  return { posts, recent: mergeRecent([], recent, now), fetchedAt, stale: !!data.stale || now - fetchedAt > 20 * MINUTE };
+}
+
+export function mergeRecent(existing, incoming, now) {
+  const all = new Map();
+  for (const { id, at, text, fromPage } of [...incoming, ...existing]) {
+    if (now - at > 7 * DAY || (all.has(id) && (!all.get(id).fromPage || fromPage))) continue;
+    all.set(id, { id, at, text, fromPage });
+  }
+  return [...all.values()].sort((a, b) => b.at - a.at).slice(0, 20);
 }
 
 export function mergePosts(existing, incoming, now) {
@@ -57,7 +80,9 @@ export function mergePosts(existing, incoming, now) {
   for (const p of incoming) {
     const prior = all.get(p.id);
     if (prior && p.fromPage && !prior.fromPage) continue;
-    all.set(p.id, { ...p, observedAt: p.observedAt || prior?.observedAt || null });
+    const merged = { ...p, observedAt: p.observedAt || prior?.observedAt || null };
+    if (merged.observedAt && prior?.announced) merged.announced = true;
+    all.set(p.id, merged);
   }
   return [...all.values()]
     .filter(p => now - p.at <= 90 * DAY && (p.observedAt || classify(p, !!p.parent && all.has(p.parent)).kind !== 'other'))
@@ -71,18 +96,28 @@ export function retryAfter(value, now) {
 
 // Injected only on a toolbar click on Tibo's X pages. No closure, cookies,
 // hidden data, global timeline scanning or network access inside the page.
-export function readVisiblePosts() {
+export async function readVisiblePosts() {
   if (location.origin !== 'https://x.com' || !/^\/thsottiaux(?:\/|$)/i.test(location.pathname)) return [];
+  const path = location.pathname;
+  for (let i = 0; i < 10 && !document.querySelector('article[data-testid="tweet"] [data-testid="tweetText"]'); i++) {
+    await new Promise(resolve => setTimeout(resolve, 150));
+    if (location.pathname !== path) return [];
+  }
   const rows = [];
   for (const article of document.querySelectorAll('article[data-testid="tweet"]')) {
-    const name = article.querySelector('[data-testid="User-Name"]');
-    if (!name || ![...name.querySelectorAll('a[href]')].some(a => /^\/thsottiaux\/?$/i.test(a.pathname))) continue;
-    const time = name.querySelector('time[datetime]') || article.querySelector('a[href*="/status/"] time[datetime]');
+    if (article.parentElement.closest('article')) continue;
+    const own = selector => [...article.querySelectorAll(selector)].find(node => {
+      const wrapper = node.closest('[role="link"]:not(a)');
+      return node.closest('article') === article && (!wrapper || wrapper === article || !article.contains(wrapper));
+    });
+    const name = own('[data-testid="User-Name"]');
+    if (!name || ![...name.querySelectorAll('a[href]')].some(a =>
+      a.origin === location.origin && /^\/thsottiaux\/?$/i.test(a.pathname))) continue;
+    const time = name.querySelector('time[datetime]') || own('a[href*="/status/"] time[datetime]');
     const link = time?.closest('a');
     const id = link?.pathname.match(/^\/thsottiaux\/status\/(\d{15,20})$/i)?.[1];
-    const body = article.querySelector('[data-testid="tweetText"]');
-    if (!id || link.origin !== location.origin || !body || body.closest('article') !== article) continue;
-    if (body.closest('[role="link"]') && article.contains(body.closest('[role="link"]'))) continue;
+    const body = own('[data-testid="tweetText"]');
+    if (!id || link.origin !== location.origin || !body) continue;
     rows.push({ id, url: link.href, at: time.dateTime, text: body.innerText.slice(0, 5000) });
     if (rows.length === 40) break;
   }

@@ -205,6 +205,14 @@ def check(ctx):
     page.reload()
     expect(page.locator("#featured .context")).to_contain_text("当前 X 页面")
     expect(page.locator("#featured mark")).to_have_text("4pm PT")
+    delayed = article("thsottiaux", "2130000000000000007", "When is a good time?")
+    fake.evaluate("html => document.body.insertAdjacentHTML('afterbegin', html)", delayed)
+    page.click("#reload")
+    page.click('[data-view="recent"]')
+    expect(page.locator('#timeline .quote')).to_have_count(3)
+    expect(page.locator('#timeline')).to_contain_text("When is a good time?")
+    expect(page.locator('#timeline')).not_to_contain_text("No reset today.")
+    page.click('#recent [data-view="home"]')
     page.click('[data-view="history"]')
     expect(page.locator("#log .quote")).to_have_count(2)
     fake.close()
@@ -262,6 +270,37 @@ def check_no_extra_permissions(ctx):
     page.goto(worker.url.replace("worker.js", "popup.html"))
     expect(page.locator('#web-share')).to_be_visible()
     check_web(ctx, page, worker)
+
+    # The observation belongs to an older post than the rollout deadline.
+    preview = datetime.now(timezone.utc) - timedelta(hours=3)
+    ongoing = preview + timedelta(minutes=80)
+    sample["fetched_at"] = datetime.now(timezone.utc).isoformat()
+
+    def row(number, when, text, kind):
+        return {"id": number, "at": when.isoformat(), "url": f"{SOURCE}/status/{number}",
+                "text": text, "kind": kind}
+
+    old = row("2137714741552595054", preview, "We will reset again tomorrow", "signal")
+    progress = row("2138086935554113935", ongoing,
+                   "OK. We're going, will be propagated within 20 minutes. Last one for a bit.", "candidate")
+    sample["tweets"] = [progress, old]
+    sample["events"] = [{**old, "group": "reset", "announcement_state": "announced",
+                         "observation_result": "reset_observed",
+                         "observed_at": (ongoing + timedelta(minutes=11)).isoformat()}]
+    sample["radar_context"] = [
+        row("2138087855608275015", ongoing + timedelta(minutes=3), "Just saying hi", "other")]
+    worker.evaluate("chrome.storage.local.set({cache: {posts: []}})")
+    page = ctx.new_page()
+    page.goto(worker.url.replace("worker.js", "popup.html"))
+    expect(page.locator('#featured .permalink')).to_have_attribute('href', progress["url"])
+    expect(page.locator('#featured .tag')).to_have_text('重置进展')
+    expect(page.locator('#headline')).to_have_text('已观测到重置')
+    expect(page.locator('#detail')).to_contain_text('下次时间未定')
+    expect(page.locator('#web-share')).to_be_hidden()
+    page.click('[data-view="recent"]')
+    expect(page.locator('#timeline .quote').first).to_have_text('Just saying hi')
+    expect(page.locator('#timeline .quote')).to_have_count(3)
+    print('PASS: latest post, context-only timeline, observation remains separate from propagation deadline')
 
 
 with ThreadingHTTPServer(("127.0.0.1", 0), Feed) as server:

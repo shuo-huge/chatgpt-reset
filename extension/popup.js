@@ -24,13 +24,22 @@ function toast(message) {
 
 function drawHero(now) {
   const { cache, settings: { zone } } = state;
-  const { active, last, main } = report;
+  const { active, last, main, observation } = report;
   const head = $('headline');
   const detail = $('detail');
-  const scope = active?.scope;
-  $('topic').textContent = (scope === '仅提及 Codex' ? 'Codex' : 'ChatGPT') + ' 额度 · 下次重置';
+  const progress = main?.rollout && now - main.post.at < 24 * HOUR;
+  const scope = (active || main)?.scope;
+  $('topic').textContent = (scope === '仅提及 Codex' ? 'Codex' : 'ChatGPT') +
+    (progress ? ' 额度 · 本轮重置' : ' 额度 · 下次重置');
   head.classList.remove('numeric');
-  if (active?.window) {
+  if (progress && observation) {
+    const time = observation.post.observedAt;
+    head.textContent = '已观测到重置';
+    detail.textContent = '第三方观测 ' + stamp(time, zone) + ' ' + zoneName(time, zone) + ' · 下次时间未定';
+  } else if (progress && main.kind === 'expired') {
+    head.textContent = '预计时间已过';
+    detail.textContent = '尚无完成确认，个人到账请查看用量页';
+  } else if (active?.window) {
     const w = active.window;
     const end = stamp(w.end, zone);
     const tz = zoneName(w.end, zone);
@@ -41,7 +50,8 @@ function drawHero(now) {
       head.classList.add('numeric');
       const prefix = { by: '最晚', eod: '日末约', at: '预计', around: '约' }[w.mode];
       head.replaceChildren(newText('small', prefix), end);
-      const label = ['by', 'eod'].includes(w.mode) ? '距截止' : '距预计时间';
+      const label = active.rollout ? '陆续生效中 · 距截止' :
+        ['by', 'eod'].includes(w.mode) ? '距截止' : '距预计时间';
       detail.textContent = label + '  ' + countdown(w.end - now) + '   ·   ' + tz;
     }
   } else if (active) {
@@ -84,8 +94,9 @@ function drawStatus(now) {
 function drawAnalysis(node, item) {
   const zone = state.settings.zone;
   const tag = node.querySelector('.tag');
-  tag.textContent = labels[item.kind];
-  tag.dataset.kind = item.kind;
+  const rollout = item.rollout && item.kind !== 'observed';
+  tag.textContent = rollout ? '重置进展' : labels[item.kind];
+  tag.dataset.kind = rollout ? 'rolling' : item.kind;
   const line = node.querySelector('.interpretation');
   const context = node.querySelector('.context');
   const { window: w, kind, post } = item;
@@ -98,6 +109,9 @@ function drawAnalysis(node, item) {
     else notes.push('个人到账请查用量页。');
   } else {
     line.textContent = explanation(item, zone);
+    if (rollout && /\blast one for a (?:bit|while)\b/i.test(post.text)) {
+      notes.push('Tibo 表示这是近期最后一次，个人到账请查用量页。');
+    }
   }
   const specifics = [];
   if (item.scope) specifics.push('原文提及 ' + item.scope.replace('仅提及 ', ''));
@@ -124,7 +138,11 @@ function showPost(item) {
     const end = i + w.token.length + suffix.length;
     quote.append(text.slice(0, i), newText('mark', text.slice(i, end)), text.slice(end));
   } else quote.textContent = text;
-  drawAnalysis(card, item);
+  if (item.kind) drawAnalysis(card, item);
+  else {
+    card.querySelector('.analysis').remove();
+    card.querySelector('.context').remove();
+  }
   const expand = card.querySelector('.expand');
   expand.addEventListener('click', () => {
     const open = quote.classList.toggle('open');
@@ -170,7 +188,12 @@ function drawChart() {
 }
 
 function drawList() {
-  if (view === 'history') {
+  if (view === 'recent') {
+    const byId = new Map(report.items.map(item => [item.post.id, item]));
+    const recent = state.cache.recent || state.cache.posts;
+    const cards = recent.map(post => showPost(byId.get(post.id) || { post }));
+    $('timeline').replaceChildren(...(cards.length ? cards : [empty()]));
+  } else if (view === 'history') {
     $('log').replaceChildren(...(report.items.length ? report.items.map(showPost) : [empty()]));
     drawChart();
   } else if (view === 'home') {
@@ -268,9 +291,12 @@ async function check(manual) {
   loading = true;
   $('reload').classList.add('busy');
   try {
+    const scanned = manual && await checkCurrentPage();
     const result = await send({ type: 'refresh', manual });
     if (manual) {
-      if (result.skipped) {
+      if (scanned) {
+        toast('已从 X 页面读取 ' + scanned + ' 条推文' + (result.error ? '，数据源未更新' : ''));
+      } else if (result.skipped) {
         const seconds = Math.ceil((result.allowed - Date.now()) / 1000);
         toast(seconds > 60 ? '数据源冷却中，请稍后再试' : '已使用缓存，可在 ' + Math.max(1, seconds) + ' 秒后刷新');
       } else toast(result.error || '检查完成');
@@ -296,11 +322,12 @@ async function checkCurrentPage() {
       // A tab opened before installation has no content script yet.
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['x-web.js'] });
       return status();
-    });
-    if (!result) return;
-    xTab = tab.id;
-    webAccount = cleanHandle(result?.handle);
-    showWebShare();
+    }).catch(() => null);
+    if (result) {
+      xTab = tab.id;
+      webAccount = cleanHandle(result?.handle);
+      showWebShare();
+    }
     if (!tab.url || !/^https:\/\/x\.com\/thsottiaux(?:[/?#]|$)/i.test(tab.url)) return;
     const [scan] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: readVisiblePosts });
     if (!scan?.result?.length) {
@@ -310,6 +337,7 @@ async function checkCurrentPage() {
     await send({ type: 'page', posts: scan.result });
     toast('已检查当前页的 ' + scan.result.length + ' 条 Tibo 推文');
     await redraw();
+    return scan.result.length;
   } catch {
     showWebShare();
     toast('无法读取当前 X 页面，请刷新后重试');

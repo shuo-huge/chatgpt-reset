@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "minimum_chrome_version": "120",
   "name": "ChatGPT Reset",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "跟踪 Tibo 的公开推文，解析 ChatGPT 与 Codex 额度重置时间，提供倒计时、桌面提醒和 X 网页截图分享。非官方工具。",
   "permissions": ["alarms", "storage", "notifications", "activeTab", "scripting", "identity", "offscreen"],
   "host_permissions": ["https://codex-reset.com/*"],

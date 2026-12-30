@@ -34,7 +34,7 @@ export function nextFetch({ cache, settings }, manual) {
 export function reminderFor(state, active, now) {
   const { cache, settings } = state;
   if (!settings.interval || !settings.notify || !settings.remind || isStale(state, now) ||
-      !active?.window || !['by', 'at', 'around'].includes(active.window.mode)) return null;
+      !active?.window || active.rollout || !['by', 'at', 'around'].includes(active.window.mode)) return null;
   const end = active.window.end;
   if (end <= now || cache.reminded === active.post.id) return null;
   return end - 10 * MINUTE;
