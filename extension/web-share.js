@@ -37,10 +37,12 @@ export async function makeImage(request, fromX) {
   // Preserve the interpretation of replies that depend on the parent post.
   const { active } = summary(cache.posts);
   if (active?.post.id !== draft.id) return { error: '预告已失效' };
+  // No provider-generated explanation or quotation belongs in a public image.
+  const { ai, ...post } = active.post;
   const data = {
-    active,
+    active: { ...active, post },
     settings: { zone: settings.zone, interval: settings.interval },
-    cache: { okAt: cache.okAt, fetchedAt: cache.fetchedAt, posts: [active.post] }
+    cache: { okAt: cache.okAt, fetchedAt: cache.fetchedAt, posts: [post] }
   };
   const contexts = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
   if (!contexts.length) {

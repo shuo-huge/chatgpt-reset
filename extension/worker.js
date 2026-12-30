@@ -4,8 +4,12 @@ import { explanation, labels, summary, updateNotice } from './analysis.js';
 import { getState, isStale, nextFetch, reminderFor, validate } from './state.js';
 import { publishNew } from './autopost.js';
 import { isXPage, makeImage } from './web-share.js';
+import { abortModel, enrich, manualAnalysis } from './semantic.js';
 
 chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.modelProfile) abortModel();
+});
 
 const POLL = 'poll';
 const EDGE = 'update-badge';
@@ -50,7 +54,7 @@ async function notify(item, settings, reminder = false) {
   try {
     await chrome.notifications.create((reminder ? 'remind-' : kind + '-') + post.id, {
       type: 'basic', iconUrl: chrome.runtime.getURL('icons/128.png'),
-      title: 'ChatGPT Reset · ' + heading,
+      title: 'ChatGPT Reset · ' + (item.inferred ? 'AI 推测 · ' : '') + heading,
       message: (item.scope ? item.scope + ' · ' : '') + message,
       contextMessage: 'Data: codex-reset.com',
       buttons: [{ title: '查看 X 原文' }, { title: '数据来源 · codex-reset.com' }]
@@ -95,7 +99,7 @@ async function syncDisplay(state, now, isReminder = false) {
     setAlarm(EDGE, edge),
     chrome.action.setBadgeText({ text: badge }),
     chrome.action.setBadgeBackgroundColor({ color }),
-    chrome.action.setTitle({ title: 'ChatGPT Reset · ' + headline })
+    chrome.action.setTitle({ title: 'ChatGPT Reset · ' + (!observation && main?.inferred ? 'AI 推测 · ' : '') + headline })
   ]);
 }
 
@@ -144,15 +148,16 @@ async function refresh(manual = false, alarmTick = false) {
   const hasBaseline = !!cache.okAt;
   const stale = feed.stale || feed.fetchedAt < (cache.fetchedAt || 0);
   const posts = mergePosts(previous, stale && cache.okAt ? [] : feed.posts, received);
-  const notice = cache.okAt && !stale && settings.interval && settings.notify &&
-    updateNotice(previous, posts, received);
   Object.assign(cache, {
     posts, recent: mergeRecent(cache.recent || previous, stale && cache.okAt ? [] : feed.recent, received),
     okAt: received, fetchedAt: Math.max(cache.fetchedAt || 0, feed.fetchedAt), stale,
     error: '', retryAt: 0, failures: 0
   });
+  if (!stale) await enrich(cache);
+  const notice = hasBaseline && !stale && settings.interval && settings.notify &&
+    updateNotice(previous, cache.posts, Date.now());
   await chrome.storage.local.set({ cache });
-  await syncDisplay(state, received);
+  await syncDisplay(state, Date.now());
   if (notice) await notify(notice, settings);
   if (hasBaseline && settings.interval && !stale) {
     const result = await publishNew(state, previous, feed.posts);
@@ -170,8 +175,12 @@ async function refresh(manual = false, alarmTick = false) {
 
 async function handle(message) {
   if (message.type === 'refresh') return refresh(message.manual === true);
+  if (message.type === 'model-manual') return manualAnalysis(message);
   const state = await getState();
-  if (message.type === 'settings') {
+  if (message.type === 'model-sync') {
+    await enrich(state.cache, true);
+    await chrome.storage.local.set({ cache: state.cache });
+  } else if (message.type === 'settings') {
     state.settings = validate({ ...state.settings, ...message.settings });
     await chrome.storage.local.set({ settings: state.settings });
     await ensurePoll(state.settings.interval);
@@ -183,6 +192,7 @@ async function handle(message) {
     state.cache.recent = mergeRecent(state.cache.recent || state.cache.posts, posts, now);
     state.cache.posts = mergePosts(state.cache.posts, posts, now);
     state.cache.pageAt = now;
+    await enrich(state.cache);
     await chrome.storage.local.set({ cache: state.cache });
   }
   await syncDisplay(state, Date.now());
@@ -203,8 +213,11 @@ chrome.alarms.onAlarm.addListener(({ name }) => {
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id) return;
   const popup = sender.url === chrome.runtime.getURL('popup.html');
+  const model = sender.url === chrome.runtime.getURL('model.html');
   const website = isXPage(sender);
-  if (!popup && !(website && message.type === 'web-image')) return;
+  const allowed = (model && message.type === 'model-sync') ||
+    (popup && message.type !== 'model-sync') || (website && message.type === 'web-image');
+  if (!allowed) return;
   enqueue(() => message.type === 'web-image' ? makeImage(message, website) : handle(message))
     .then(respond, () => respond({ error: '操作失败，请重新打开插件或刷新 X 页面' }));
   return true;

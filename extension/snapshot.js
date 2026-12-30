@@ -21,7 +21,7 @@ async function screenshot() {
   for (const selector of ['#home header', '.hero', '#home .section-title', '#featured', 'footer']) {
     main.append(document.querySelector(selector).cloneNode(true));
   }
-  main.querySelectorAll('button, .x-link').forEach(element => element.remove());
+  main.querySelectorAll('button, .x-link, #open-model').forEach(element => element.remove());
   main.querySelector('.logo').src = svgData(logo);
   // Measure the same elements that will be exported. Do not include any
   // composer controls, settings, account labels, toasts or private inputs.

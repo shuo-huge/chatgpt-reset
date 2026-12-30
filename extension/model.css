@@ -1,0 +1,34 @@
+main { max-width: 1000px; }
+.heading { margin: 26px 0 22px; }
+.heading p { margin-top: 5px; }
+.columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.connection { padding: 24px 26px; }
+.protocol, label small { font-weight: 400; color: var(--muted); font-size: 12px; }
+.protocol { border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
+label { margin-top: 20px; }
+label small { margin-left: 4px; }
+.check { display: flex; gap: 7px; align-items: center; font-size: 13px; font-weight: 500; margin: 11px 0 0; }
+.check input { margin: 0; width: 15px; height: 15px; accent-color: var(--accent); }
+.picker button { flex: none; padding: 0 14px; }
+.hint { margin-top: 6px; }
+.buttons { margin-top: 22px; }
+.buttons button { flex: 1; }
+.buttons .primary { flex: 1.55; margin: 0; }
+.manage { margin-top: 16px; }
+#clear { color: #a33e31; margin-left: auto; }
+.sample { color: white; background: linear-gradient(115deg, #10234d, #184999); position: relative; isolation: isolate; border-radius: 12px; padding: 16px 18px 19px; margin: 17px 0; }
+.sample::before { content: ""; position: absolute; z-index: -1; inset: 0; background: url("scope.svg") right -72px center / 230px auto no-repeat; opacity: .23; }
+.sample span, time { color: #c4d9ff; font-weight: 400; font-size: 12px; }
+blockquote { margin: 10px 0 0; font: 15px/1.55 "Segoe UI", sans-serif; }
+mark { color: #99ffed; background: #6efee217; }
+.result { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.result .tag { font-size: 12px; }
+#activity, #result, #feedback { font-size: 13px; overflow-wrap: anywhere; }
+#activity.error { color: #a43a14; }
+.terms { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 4px; }
+.terms p { font-size: 13px; }
+@media (max-width: 780px) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .connection { padding: 18px; }
+  .sample .row { flex-wrap: wrap; gap: 4px; }
+}

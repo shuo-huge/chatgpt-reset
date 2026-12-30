@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI 语义判断 · ChatGPT Reset</title>
+  <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="publish.css">
+  <link rel="stylesheet" href="model.css">
+  <link rel="icon" href="icons/32.png">
+  <script type="module" src="model.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="icons/radar.svg" width="32" height="32" class="logo" alt="">
+      <h1>ChatGPT Reset</h1>
+      <span id="status" data-tone="off">正在读取配置…</span>
+    </header>
+    <div class="heading">
+      <h2>AI 语义判断</h2>
+      <p>让模型结合前文判断 Tibo 是否在说额度重置，插件再按原帖时间换算。</p>
+    </div>
+    <div class="columns" inert>
+      <section class="panel connection">
+        <div class="row">
+          <h3>连接模型</h3>
+          <span class="protocol">Chat Completions</span>
+        </div>
+        <label for="base">中转站地址 <small>Base URL</small></label>
+        <input id="base" type="url" maxlength="1000" placeholder="https://api.example.com/v1" spellcheck="false" autocomplete="off">
+        <p class="hint">支持 OpenAI 兼容接口。只填域名会补上 /v1，本机可用 HTTP。</p>
+        <label for="key">API Key</label>
+        <input id="key" type="password" autocomplete="off" maxlength="4096" spellcheck="false" placeholder="无需鉴权时可留空">
+        <label class="check"><input type="checkbox" id="remember">在本机记住密钥</label>
+        <p class="hint" id="key-info">默认仅保留到浏览器会话结束。勾选后以明文保存在本机扩展存储中。</p>
+        <label for="model">模型 ID</label>
+        <div class="row picker">
+          <input id="model" type="text" list="models" maxlength="180" spellcheck="false" autocomplete="off" placeholder="输入或选择模型">
+          <datalist id="models"></datalist>
+          <button class="button" id="list">读取模型</button>
+        </div>
+        <p id="feedback" role="status"></p>
+        <div class="row buttons">
+          <button class="button" id="test">测试连接</button>
+          <button class="button primary" id="save">保存并启用</button>
+        </div>
+        <div class="row manage" hidden>
+          <button class="link" id="disable">停用 AI</button>
+          <button class="link" id="clear">清除配置和密钥</button>
+        </div>
+      </section>
+      <div>
+        <section class="panel example">
+          <div class="row">
+            <h3>用真实推文测试</h3>
+            <a href="https://x.com/thsottiaux/status/2138086935554113935" target="_blank" rel="noopener noreferrer">查看原帖 ↗</a>
+          </div>
+          <div class="sample">
+            <div class="row"><b>Tibo <span>@thsottiaux</span></b><time>12/30 09:37 · 北京时间</time></div>
+            <blockquote id="sample">OK. We're going, will be propagated <mark>by 6pm PST</mark>. Last one for a bit, make it count and happy holidays to you all.</blockquote>
+          </div>
+          <div class="result" aria-live="polite">
+            <span id="result-label" class="tag" data-kind="rolling">参考解读</span>
+            <b id="result-time">12/30 10:00 前生效 · 北京时间</b>
+          </div>
+          <p id="result">这是本轮的生效进度。点击「测试连接」可查看模型对这条推文的解读。</p>
+        </section>
+        <section class="panel details">
+          <div class="row">
+            <h3>分析状态</h3>
+            <button class="link" id="retry" hidden>重试</button>
+          </div>
+          <p id="activity" role="status">AI 默认关闭，使用本地规则。</p>
+          <div class="terms">
+            <p>测试只发送示例。启用后，插件会将 Tibo 的公开推文和发帖时间发给所选服务。请求可能产生费用，请只连接可信服务。</p>
+            <p>模型不可用时沿用本地规则。仅凭 AI 推测的结果不会自动发布到 X。</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

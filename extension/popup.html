@@ -33,6 +33,7 @@
         <img class="logo" width="30" height="30" src="icons/radar.svg" alt="">
         <h1>ChatGPT Reset</h1>
         <span id="status">同步中</span>
+        <a id="open-model" href="model.html" target="_blank" rel="noopener" title="AI 语义判断设置" aria-label="AI 语义判断设置">AI</a>
         <button class="icon-button" id="reload" title="立即检查" aria-label="立即检查"><svg><use href="#refresh"/></svg></button>
         <button class="icon-button" data-view="settings" title="监测设置" aria-label="监测设置"><svg><use href="#gear"/></svg></button>
       </header>
@@ -94,9 +95,10 @@
         <input id="posted" type="datetime-local" required>
         <p class="hint">请按原帖填写时间，便于换算「明天」等相对日期。</p>
         <button class="button primary" type="submit">解析重置时间</button>
+        <button class="button" type="button" id="ask-model" hidden>发送给已配置的 AI 分析</button>
       </form>
       <div id="manual-result" role="status" hidden></div>
-      <p class="note">仅在本机解析英文文本，不保存或触发提醒。结果未经 X 核验。</p>
+      <p class="note">默认在本机解析。仅点击 AI 分析时会把原文和时间发送到所选服务。手动分析不会保存或触发提醒。</p>
     </section>
     <section id="settings" class="subpage" hidden>
       <header>
@@ -134,6 +136,7 @@
         </label>
       </div>
       <div class="about">
+        <a class="link" href="model.html" target="_blank" rel="noopener">AI 语义判断 · 中转站与模型设置 ↗</a>
         <a class="link" href="publish.html" target="_blank" rel="noopener"><svg><use href="#xlogo"/></svg>发帖预览与自动发布设置 ↗</a>
         <h2>数据与隐私</h2>
         <p>后台从 <a href="https://codex-reset.com/developers" target="_blank" rel="noopener noreferrer">codex-reset.com</a> 获取公开推文，可能有延迟。在 <a href="https://x.com/thsottiaux" target="_blank" rel="noopener noreferrer">@thsottiaux 主页</a>或推文页点击插件，也会读取页面已加载的本人推文。</p>

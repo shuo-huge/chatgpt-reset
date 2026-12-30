@@ -1,6 +1,7 @@
 body { width: auto; }
 main { max-width: 950px; margin: 0 auto; padding: 12px 26px 36px; }
 header { border-bottom: 1px solid var(--line); }
+.model-link { margin-right: 16px; }
 .heading { margin: 32px 0 24px; }
 .heading h2 { font-size: 26px; letter-spacing: -.5px; }
 p, ol { margin: 9px 0 0; font-size: 14px; line-height: 1.75; color: #53647e; }

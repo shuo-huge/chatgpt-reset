@@ -11,6 +11,8 @@ export function candidate(state, previous, incoming, plan, log, now) {
   if (!state.settings.interval || !state.cache.okAt || state.cache.stale || state.cache.error ||
       !['once', 'always'].includes(plan?.mode) || !(plan.since > 0)) return null;
   const { active } = summary(state.cache.posts, now);
+  // A semantic inference is never sufficient authority for an automatic post.
+  if (active?.inferred) return null;
   const draft = draftFor(active, now);
   if (!draft) return null;
   const { post } = active;

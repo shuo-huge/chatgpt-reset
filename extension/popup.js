@@ -8,7 +8,7 @@ import { listenForSnapshot } from './snapshot.js';
 const $ = id => document.getElementById(id);
 const send = message => chrome.runtime.sendMessage(message);
 let state, report, view = 'home', loading = false, toastTimer, expires;
-let xTab, webAccount = '', sharing = false;
+let xTab, webAccount = '', sharing = false, requestNumber = 0;
 const newText = (tag, text) => {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -30,7 +30,8 @@ function drawHero(now) {
   const progress = main?.rollout && now - main.post.at < 24 * HOUR;
   const scope = (active || main)?.scope;
   $('topic').textContent = (scope === '仅提及 Codex' ? 'Codex' : 'ChatGPT') +
-    (progress ? ' 额度 · 本轮重置' : ' 额度 · 下次重置');
+    (progress ? ' 额度 · 本轮重置' : ' 额度 · 下次重置') +
+    (main?.inferred && !observation ? ' · AI 推测' : '');
   head.classList.remove('numeric');
   if (progress && observation) {
     const time = observation.post.observedAt;
@@ -95,7 +96,7 @@ function drawAnalysis(node, item) {
   const zone = state.settings.zone;
   const tag = node.querySelector('.tag');
   const rollout = item.rollout && item.kind !== 'observed';
-  tag.textContent = rollout ? '重置进展' : labels[item.kind];
+  tag.textContent = (item.inferred ? 'AI · ' : '') + (rollout ? '重置进展' : labels[item.kind]);
   tag.dataset.kind = rollout ? 'rolling' : item.kind;
   const line = node.querySelector('.interpretation');
   const context = node.querySelector('.context');
@@ -120,6 +121,14 @@ function drawAnalysis(node, item) {
   if (specifics.length) notes.push(specifics.join(' · '));
   context.hidden = !notes.length;
   context.textContent = notes.join(' ');
+  if (post.ai && location.search !== '?image') {
+    const { ai } = post;
+    const confidence = { high: '高', medium: '中', low: '低' }[ai.confidence];
+    const note = newText('p', 'AI 判断 · ' + labels[ai.kind] + '（置信度' + confidence + '）' + ai.reason);
+    note.className = 'ai-note';
+    note.title = '原文依据 · ' + ai.evidence;
+    node.append(note);
+  }
 }
 
 function showPost(item) {
@@ -191,7 +200,8 @@ function drawList() {
   if (view === 'recent') {
     const byId = new Map(report.items.map(item => [item.post.id, item]));
     const recent = state.cache.recent || state.cache.posts;
-    const cards = recent.map(post => showPost(byId.get(post.id) || { post }));
+    const cards = recent.map(post => showPost(byId.get(post.id) ||
+      (post.ai && !post.contextOnly ? evaluate(post) : { post })));
     $('timeline').replaceChildren(...(cards.length ? cards : [empty()]));
   } else if (view === 'history') {
     $('log').replaceChildren(...(report.items.length ? report.items.map(showPost) : [empty()]));
@@ -206,6 +216,12 @@ function drawList() {
 
 function drawSettings() {
   const s = state.settings;
+  const ai = state.cache.modelStatus;
+  const waiting = ai?.startedAt > Date.now() - 20000;
+  $('open-model').textContent = waiting ? 'AI…' : ai?.error ? 'AI !' : 'AI';
+  $('open-model').dataset.mode = !ai ? 'off' : ai.error ? 'error' : 'on';
+  $('open-model').title = ai?.error || (waiting ? '正在分析新推文' : ai ? 'AI 语义判断已开启' : '配置 AI 语义判断');
+  $('ask-model').hidden = !ai;
   $('interval').value = s.interval;
   $('zone').value = s.zone;
   $('notify').checked = s.notify;
@@ -375,12 +391,19 @@ function bindControls() {
   });
 
   $('analyzer').addEventListener('input', () => {
+    requestNumber++;
     $('manual-result').hidden = true;
     $('posted').max = stamp(Date.now(), 'local', 'input');
     $('input').setCustomValidity('');
   });
   $('analyzer').addEventListener('submit', e => {
     e.preventDefault();
+    analyzeText(false);
+  });
+  $('ask-model').addEventListener('click', () => analyzeText(true));
+  async function analyzeText(useModel) {
+    if (!$('analyzer').reportValidity()) return;
+    const request = ++requestNumber;
     const text = $('input').value.trim();
     if (!text) {
       $('input').setCustomValidity('请粘贴推文原文');
@@ -388,14 +411,28 @@ function bindControls() {
       return;
     }
     const at = new Date($('posted').value).getTime();
-    const item = evaluate({ text, at });
+    let result;
+    if (useModel) {
+      const button = $('ask-model');
+      button.disabled = true;
+      button.textContent = 'AI 分析中…';
+      try { result = await send({ type: 'model-manual', text, at }); }
+      catch { result = { error: '无法连接后台。' }; }
+      finally {
+        button.disabled = false;
+        button.textContent = '发送给已配置的 AI 分析';
+      }
+      if (request !== requestNumber) return;
+    }
+    const item = evaluate({ text, at, ai: result?.ai });
     const card = $('post').content.firstElementChild.cloneNode(true);
     card.querySelector('.post-head').remove();
     card.querySelector('.quote').remove();
     drawAnalysis(card, item);
+    if (result?.error) card.append(newText('p', result.error + ' 已使用本地规则。'));
     $('manual-result').replaceChildren(card);
     $('manual-result').hidden = false;
-  });
+  }
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && (changes.cache || changes.settings)) redraw();
@@ -417,7 +454,7 @@ if (location.search === '?image') {
   listenForSnapshot(data => {
     state = data;
     const now = Date.now();
-    report = { active: data.active, featured: data.active };
+    report = { active: data.active, featured: data.active, main: data.active };
     if (!(report.active?.window?.end > now)) throw new Error('预告已过期');
     drawHero(now);
     drawStatus(now);

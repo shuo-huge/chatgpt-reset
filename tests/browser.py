@@ -23,6 +23,7 @@ class Feed(BaseHTTPRequestHandler):
     status = 200
     count = 0
     published = []
+    model_calls = []
 
     def log_message(self, *args):
         pass
@@ -36,7 +37,24 @@ class Feed(BaseHTTPRequestHandler):
 
     def do_POST(self):
         data = self.rfile.read(int(self.headers["Content-Length"]))
-        if self.path == "/2/oauth2/token":
+        if self.path == "/v1/chat/completions":
+            assert self.headers.get('Authorization') == 'Bearer relay-browser-fixture'
+            assert not self.headers.get("Cookie")
+            request = json.loads(data)
+            assert request["model"] == "demo-chat" and not request["stream"]
+            payload = json.loads(request["messages"][1]["content"])
+            Feed.model_calls.append(payload)
+            results = []
+            for target in payload["targets"]:
+                assert set(target) == {"at", "text", "index"}
+                text = target["text"]
+                when = next((x for x in ("by 6pm PST", "in 2 hours", "within 20 minutes") if x in text), "")
+                kind = "rolling" if "propagated" in text else "scheduled" if when else "other"
+                results.append({"index": target["index"], "kind": kind, "confidence": "high",
+                                "evidence": text[:40], "time": when, "reason": "模拟语义解读"})
+            content = json.dumps({"results": results})
+            self.respond({"choices": [{"message": {"content": content}}]})
+        elif self.path == "/2/oauth2/token":
             assert parse_qs(data.decode())["code"] == ["browser-fixture"]
             self.respond({"access_token": "fixture", "refresh_token": "fixture-rt", "expires_in": 7200})
         elif self.path == "/2/oauth2/revoke":
@@ -49,6 +67,9 @@ class Feed(BaseHTTPRequestHandler):
             self.respond({"data": {"id": "2130000000000000090"}}, 201)
 
     def do_GET(self):
+        if self.path == "/v1/models":
+            assert self.headers.get('Authorization') == 'Bearer relay-browser-fixture'
+            return self.respond({"data": [{"id": "demo-chat"}]})
         if self.path == "/2/users/me":
             return self.respond({"data": {"id": "42", "username": "test_writer"}})
         if self.path.startswith("/2/tweets/"):
@@ -301,6 +322,83 @@ def check_no_extra_permissions(ctx):
     expect(page.locator('#timeline .quote').first).to_have_text('Just saying hi')
     expect(page.locator('#timeline .quote')).to_have_count(3)
     print('PASS: latest post, context-only timeline, observation remains separate from propagation deadline')
+    page.click('#recent [data-view="home"]')
+    check_model(ctx, page, worker)
+
+
+def check_model(ctx, page, worker):
+    assert not Feed.model_calls
+    before = len(Feed.published)
+    errors = []
+    page.on('pageerror', lambda err: errors.append(err))
+    with ctx.expect_page() as opened:
+        page.click('#open-model')
+    model = opened.value
+    model.on('pageerror', lambda err: errors.append(err))
+    model.set_viewport_size({"width": 1120, "height": 820})
+    expect(model.locator('#status')).to_have_text("仅本地规则")
+    model.fill('#base', f'http://127.0.0.1:{server.server_port}/v1')
+    model.fill('#key', 'relay-browser-fixture')
+    model.click('#list')
+    expect(model.locator('#feedback')).to_contain_text('已读取')
+    expect(model.locator('#model')).to_have_value("demo-chat")
+    model.click('#test')
+    expect(model.locator('#result')).to_have_text('模拟语义解读')
+    expect(model.locator('#result-time')).to_contain_text('10:00')
+    assert len(Feed.model_calls) == 1
+    assert '6pm PST' in Feed.model_calls[0]['targets'][0]['text']
+    assert not worker.evaluate("async () => (await chrome.storage.local.get('modelProfile')).modelProfile")
+    model.click('#save')
+    expect(model.locator('#activity')).to_contain_text('上次分析')
+    expect(model.locator('#key')).to_have_value('')
+    assert len(Feed.model_calls) == 2
+    assert len(Feed.model_calls[-1]["targets"]) == 1
+    assert 'reset again' in Feed.model_calls[-1]["context"][0]["text"]
+    assert 'relay-browser-fixture' not in worker.evaluate("async () => JSON.stringify(await chrome.storage.local.get())")
+    expect(page.locator('#featured .ai-note')).to_contain_text('模拟语义解读')
+    model.reload()
+    expect(model.locator('#key')).to_have_value('')
+    expect(model.locator('#model')).to_have_value("demo-chat")
+    model.click('#list')
+    expect(model.locator('#feedback')).to_contain_text("已读取")
+    page.bring_to_front()
+    next_id = "2138087855608275016"
+    post = {"id": next_id, "url": f"{SOURCE}/status/{next_id}", "at": datetime.now(timezone.utc).isoformat(),
+            "text": "A little extra room for everyone in 2 hours."}
+    sample["tweets"].insert(0, post)
+    page.evaluate("""async () => {
+        const {cache}=await chrome.storage.local.get('cache');
+        await chrome.storage.local.set({cache:{...cache,attempt:0,retryAt:0}});
+        return chrome.runtime.sendMessage({type:'refresh',manual:true});
+    }""")
+    expect(page.locator('#featured .tag')).to_have_text('AI · 重置预告')
+    expect(page.locator('#topic')).to_contain_text('AI 推测')
+    expect(page.locator('#featured mark')).to_have_text('in 2 hours')
+    assert len(Feed.model_calls) == 3
+    page.evaluate("posts => chrome.runtime.sendMessage({type:'page', posts})", [post])
+    assert len(Feed.model_calls) == 3
+    page.click('[data-view="manual"]')
+    page.fill('#input', 'Extra quota in 2 hours.')
+    page.click('#analyzer button[type=submit]')
+    expect(page.locator('#manual-result .tag')).to_have_text('无重置信息')
+    assert len(Feed.model_calls) == 3
+    page.click('#ask-model')
+    expect(page.locator('#manual-result .tag')).to_have_text('AI · 重置预告')
+    assert len(Feed.model_calls) == 4
+    assert 'Extra quota' not in worker.evaluate("async () => JSON.stringify(await chrome.storage.local.get())")
+    page.keyboard.press("Escape")
+    model.bring_to_front()
+    model.click('#disable')
+    expect(model.locator('#feedback')).to_contain_text("已恢复本地判断")
+    expect(page.locator('#featured .tag')).to_have_text('重置进展')
+    expect(page.locator('#featured .ai-note')).to_have_count(0)
+    model.click('#clear')
+    expect(model.locator('#feedback')).to_contain_text("已清除")
+    assert not worker.evaluate("async () => (await chrome.storage.session.get('modelCredential')).modelCredential")
+    assert not worker.evaluate("async () => (await chrome.storage.local.get('modelProfile')).modelProfile")
+    assert before == len(Feed.published)
+    assert not errors, errors
+    print('PASS: model setup, sample, inference, implicit post, caching, manual opt-in, disable and clear')
 
 
 with ThreadingHTTPServer(("127.0.0.1", 0), Feed) as server:

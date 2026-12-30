@@ -16,7 +16,7 @@ function scopeOf(text) {
 }
 
 // Interpret the post, never the quote, a third party's probability or the viewer's quota.
-export function classify(post, inThread = false) {
+export function ruleAnalysis(post, inThread = false) {
   const text = post.text.replace(/https?:\/\/\S+/gi, '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
   const result = (kind, reason, window = null) => ({ kind, reason, window, scope: scopeOf(text) });
   const unrelated = () => result('other', '没有识别到额度重置消息。');
@@ -108,6 +108,44 @@ export function classify(post, inThread = false) {
     return result('hint', '提到了重置，但无法确认具体安排。');
   }
   return unrelated();
+}
+
+// The model can resolve implicit references, but cannot supply a clock,
+// assert an observation or turn an ambiguous question into a forecast.
+export function classify(post, inThread = false) {
+  const local = ruleAnalysis(post, inThread);
+  const ai = post.ai;
+  if (!ai || post.observedAt || ['cancelled', 'banked'].includes(local.kind) || local.rollout) return local;
+  const text = post.text.replace(/https?:\/\/\S+/gi, '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
+  if (!text || /^(?:RT|via) @/i.test(text)) return local;
+  const result = (kind, reason, window = null) => ({
+    kind, reason, window, scope: local.scope, inferred: true,
+    ...(kind === 'rolling' && window ? { rollout: true } : {})
+  });
+  const hint = () => result('hint', '语义判断依据不足，暂不生成预告。');
+  if (ai.confidence !== 'high') {
+    return local.kind === 'other' && ai.kind !== 'other' ? hint() : local;
+  }
+  if (ai.kind === 'other') return result('other', '未发现额度重置消息。');
+  if (ai.kind === 'hint') return hint();
+  if (ai.kind === local.kind && (local.window || !ai.time)) return local;
+  if (/\?|\b(?:maybe|might|perhaps|if|unless|joking|would|could|hypothetical|rumou?r)\b/i.test(text)) {
+    return local.kind === 'other' ? hint() : local;
+  }
+  if (ai.kind === 'cancelled') return result('cancelled', '原文可能否认或取消了本轮重置。');
+  if (ai.kind === 'banked') return result('banked', '描述的是可主动使用的重置机会。');
+  if (/\b(?:not|never|no|cannot|won't|can't|hasn't|don't|password|dns|api key|servers?|deployments?|features?|regular reset|every day|daily|yesterday|ago)\b/i.test(text)) {
+    return local.kind === 'other' ? hint() : local;
+  }
+  if (ai.kind === 'done') return result('done', '推文可能表示本轮已完成，个人到账请查用量页。');
+  if (ai.kind !== 'scheduled' && ai.kind !== 'rolling') return local;
+  if (['rolling', 'done'].includes(local.kind) && ai.kind === 'scheduled') return local;
+  // Parse the complete original so a partial quote cannot drop "tomorrow",
+  // "by", a time zone, or a qualifier such as "around".
+  const parsed = ai.time && text.includes(ai.time) ? parseWindow(text, post.at) : null;
+  const window = parsed && ai.time.includes(parsed.token) && parsed.end <= post.at + 14 * DAY ? parsed : null;
+  if (ai.kind === 'rolling') return result('rolling', '本轮可能正在生效，尚未确认完成。', window);
+  return result('scheduled', '原文可能预告了重置，暂未核实具体时间。', window);
 }
 
 export function evaluate(post, now = Date.now(), inThread = false) {

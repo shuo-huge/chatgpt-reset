@@ -1,5 +1,5 @@
 import { DAY, MINUTE } from './time.js';
-import { classify } from './analysis.js';
+import { classify, ruleAnalysis } from './analysis.js';
 
 export const ENDPOINT = 'https://codex-reset.com/api/feed';
 export const PROFILE = 'https://x.com/thsottiaux';
@@ -47,6 +47,7 @@ export function readFeed(data, now) {
   for (const row of data.tweets.slice(0, 200)) {
     const post = normalizePost(row, now);
     if (!post) continue;
+    if (row.visibility_only) post.contextOnly = true;
     recent.push(post);
     if (row.visibility_only) continue;
     if (announced.has(post.id)) post.announced = true;
@@ -55,12 +56,12 @@ export function readFeed(data, now) {
     posts.push(post);
   }
   if (data.tweets.length && !recent.length) throw new Error('未能验证推文来源或日期');
-  // Context entries are display-only. They must not enter the analysis,
-  // notification, screenshot or auto-publishing pipeline.
+  // Supplemental entries can provide background for later posts. They must
+  // never become signals, notifications, screenshots or automatic posts.
   if (Array.isArray(data.radar_context)) {
     for (const row of data.radar_context.slice(0, 50)) {
       const post = normalizePost(row, now);
-      if (post) recent.push(post);
+      if (post) recent.push({ ...post, contextOnly: true });
     }
   }
   return { posts, recent: mergeRecent([], recent, now), fetchedAt, stale: !!data.stale || now - fetchedAt > 20 * MINUTE };
@@ -68,11 +69,21 @@ export function readFeed(data, now) {
 
 export function mergeRecent(existing, incoming, now) {
   const all = new Map();
-  for (const { id, at, text, fromPage } of [...incoming, ...existing]) {
-    if (now - at > 7 * DAY || (all.has(id) && (!all.get(id).fromPage || fromPage))) continue;
-    all.set(id, { id, at, text, fromPage });
+  const priority = p => !p.fromPage && !('related' in p) ? -1 :
+    (p.contextOnly ? 0 : 2) + (p.fromPage ? 0 : 1);
+  for (const post of [...incoming, ...existing]) {
+    if (now - post.at > 7 * DAY) continue;
+    const prior = all.get(post.id);
+    const preferred = !prior || priority(post) > priority(prior) ? post : prior;
+    all.set(post.id, withVerdict(preferred, preferred === post ? prior : post));
   }
   return [...all.values()].sort((a, b) => b.at - a.at).slice(0, 20);
+}
+
+function withVerdict(post, previous) {
+  if (!post.ai && previous?.ai && post.text === previous.text && post.at === previous.at &&
+      !!post.contextOnly === !!previous.contextOnly) return { ...post, ai: previous.ai };
+  return post;
 }
 
 export function mergePosts(existing, incoming, now) {
@@ -82,10 +93,15 @@ export function mergePosts(existing, incoming, now) {
     if (prior && p.fromPage && !prior.fromPage) continue;
     const merged = { ...p, observedAt: p.observedAt || prior?.observedAt || null };
     if (merged.observedAt && prior?.announced) merged.announced = true;
-    all.set(p.id, merged);
+    all.set(p.id, withVerdict(merged, prior));
   }
   return [...all.values()]
-    .filter(p => now - p.at <= 90 * DAY && (p.observedAt || classify(p, !!p.parent && all.has(p.parent)).kind !== 'other'))
+    .filter(p => {
+      if (p.contextOnly || now - p.at > 90 * DAY) return false;
+      const thread = !!p.parent && all.has(p.parent);
+      return p.observedAt || classify(p, thread).kind !== 'other' ||
+        (p.ai && ruleAnalysis(p, thread).kind !== 'other');
+    })
     .sort((a, b) => b.at - a.at).slice(0, 60);
 }
 

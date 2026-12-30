@@ -39,6 +39,11 @@ header .icon-button:last-child { margin-right: -5px; }
 #status[data-tone="warn"] { color: #996006; }
 #status[data-tone="off"] { color: var(--muted); }
 #status[data-tone]:not([data-tone="ok"])::before { background: currentColor; box-shadow: none; }
+#open-model { display: grid; place-items: center; border-radius: 7px; width: 30px; height: 26px; font-size: 12px; font-weight: 700; background: #e7efff; color: var(--accent); }
+#open-model[data-mode="on"], #open-model:hover { background: var(--accent); color: white; }
+#open-model[data-mode="error"] { background: #fff1d9; color: #94540b; }
+.ai-note { overflow-wrap: anywhere; color: #395f9b; font-size: 12px; line-height: 1.6; margin-top: 8px; }
+#ask-model:disabled { cursor: wait; color: var(--muted); }
 #reload.busy svg { animation: spin .85s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .hero {

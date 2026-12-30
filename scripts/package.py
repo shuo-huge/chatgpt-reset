@@ -17,6 +17,7 @@ files = [
     "popup.css", "popup.js", "scope.svg", "icons/radar.svg",
     "share.js", "x-api.js", "autopost.js", "publish.html", "publish.css", "publish.js",
     "x-web.js", "snapshot.js", "web-share.js",
+    "model.html", "model.css", "model.js", "model-api.js", "semantic.js",
     *manifest["icons"].values(),
 ]
 with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=9) as bundle:

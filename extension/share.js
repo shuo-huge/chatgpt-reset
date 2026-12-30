@@ -39,7 +39,7 @@ export function draftFor(item, now = Date.now()) {
   const tz = w.sourceZone === '默认美西时间' ? '北京时间，按美西时间推算' : '北京时间';
   const text = [
     intro + '（' + tz + '）',
-    '据 Tibo 预告，' + time,
+    (item.inferred ? 'AI 根据 Tibo 的推文推测，' : '据 Tibo 预告，') + time,
     '是否覆盖你的账号，请以用量页为准。',
     '原帖 ' + postURL(post.id),
     'Data: https://codex-reset.com/'
@@ -48,6 +48,7 @@ export function draftFor(item, now = Date.now()) {
 }
 
 export function currentDraft(state, now = Date.now()) {
+  if (state.cache.modelStatus?.startedAt > now - 20000) return null;
   const { active } = summary(state.cache.posts, now);
   if (isStale(state, now) && !(active?.post.fromPage && state.cache.pageAt > now - 5 * MINUTE)) return null;
   return draftFor(active, now);
